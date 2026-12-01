@@ -1,15 +1,71 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Circle, ExternalLink } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Circle, ExternalLink } from 'lucide-react';
 import type { Task, Project } from '../../types/kanban';
 import { getColorStyles, resolveProjectColorVar } from '../../utils/colors';
 import { stripMarkdown } from '../../utils/markdown';
 import { StatusBadge } from '../ui/StatusBadge';
 import { PriorityBadge } from '../ui/PriorityBadge';
 
+export type GlobalSortField = 'project' | 'priority' | 'status';
+export type SortDirection = 'asc' | 'desc';
+
+interface SortableHeaderProps {
+  field: GlobalSortField;
+  label: string;
+  activeField: GlobalSortField | null;
+  direction: SortDirection;
+  onSortChange: (field: GlobalSortField) => void;
+  sortHint: string;
+}
+
+const SortableHeader: React.FC<SortableHeaderProps> = ({
+  field,
+  label,
+  activeField,
+  direction,
+  onSortChange,
+  sortHint,
+}) => {
+  const isActive = activeField === field;
+  const ariaSort = isActive ? (direction === 'asc' ? 'ascending' : 'descending') : 'none';
+
+  return (
+    <th className="px-5 py-3 text-left" aria-sort={ariaSort}>
+      <button
+        type="button"
+        onClick={() => onSortChange(field)}
+        title={`${sortHint}: ${label}`}
+        className={`group/sort inline-flex items-center gap-1.5 uppercase tracking-wider font-semibold cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 transition-colors ${
+          isActive
+            ? 'text-slate-900 dark:text-slate-100'
+            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+        }`}
+      >
+        <span>{label}</span>
+        {isActive ? (
+          direction === 'asc' ? (
+            <ArrowUp size={12} className="text-blue-600 dark:text-blue-400 shrink-0" />
+          ) : (
+            <ArrowDown size={12} className="text-blue-600 dark:text-blue-400 shrink-0" />
+          )
+        ) : (
+          <ArrowUpDown
+            size={12}
+            className="opacity-40 group-hover/sort:opacity-90 transition-opacity shrink-0"
+          />
+        )}
+      </button>
+    </th>
+  );
+};
+
 interface GlobalTaskTableProps {
   tasks: Task[];
   projects: Project[];
+  sortField: GlobalSortField | null;
+  sortDirection: SortDirection;
+  onSortChange: (field: GlobalSortField) => void;
   onTaskClick: (task: Task) => void;
   onOpenInProject: (projectId: string, taskId: string) => void;
 }
@@ -17,10 +73,14 @@ interface GlobalTaskTableProps {
 export const GlobalTaskTable: React.FC<GlobalTaskTableProps> = ({
   tasks,
   projects,
+  sortField,
+  sortDirection,
+  onSortChange,
   onTaskClick,
   onOpenInProject,
 }) => {
   const { t } = useTranslation();
+  const sortHint = t('sort_by', 'Sort by');
 
   return (
     <div className="glass-panel rounded-xl overflow-hidden">
@@ -32,11 +92,32 @@ export const GlobalTaskTable: React.FC<GlobalTaskTableProps> = ({
         ) : (
           <table className="w-full border-collapse">
             <thead>
-              <tr className="bg-slate-100/70 dark:bg-slate-900/50 text-2xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-200/80 dark:border-white/8">
+              <tr className="bg-slate-100/70 dark:bg-slate-900/50 text-2xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-200/80 dark:border-white/8 select-none">
                 <th className="px-5 py-3 text-left w-2/5">{t('task_title')}</th>
-                <th className="px-5 py-3 text-left">{t('project')}</th>
-                <th className="px-5 py-3 text-left">{t('priority', 'Priority')}</th>
-                <th className="px-5 py-3 text-left">{t('status')}</th>
+                <SortableHeader
+                  field="project"
+                  label={t('project')}
+                  activeField={sortField}
+                  direction={sortDirection}
+                  onSortChange={onSortChange}
+                  sortHint={sortHint}
+                />
+                <SortableHeader
+                  field="priority"
+                  label={t('priority', 'Priority')}
+                  activeField={sortField}
+                  direction={sortDirection}
+                  onSortChange={onSortChange}
+                  sortHint={sortHint}
+                />
+                <SortableHeader
+                  field="status"
+                  label={t('status')}
+                  activeField={sortField}
+                  direction={sortDirection}
+                  onSortChange={onSortChange}
+                  sortHint={sortHint}
+                />
                 <th className="px-5 py-3 text-right w-14"></th>
               </tr>
             </thead>

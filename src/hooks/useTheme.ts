@@ -52,6 +52,18 @@ export const useThemeSync = () => {
   const theme = useThemeStore((s) => s.theme);
 
   useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === THEME_STORAGE_KEY || event.key === null) {
+        const nextTheme = getSavedTheme();
+        applyThemeClass(nextTheme);
+        useThemeStore.setState({ theme: nextTheme });
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
+  useEffect(() => {
     applyThemeClass(theme);
     if (theme !== 'system') return;
 

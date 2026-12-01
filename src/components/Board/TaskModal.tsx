@@ -51,19 +51,36 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
 
   const [title, setTitle] = useState(task.title || '');
   const [description, setDescription] = useState(task.description || '');
-  const [projectId, setProjectId] = useState(task.projectId || '');
-  const [tags, setTags] = useState<string[]>(task.tags || []);
-  const [links, setLinks] = useState<string[]>(task.links || []);
-  const [deadline, setDeadline] = useState(task.deadline || '');
-  const [priority, setPriority] = useState<TaskPriority>(task.priority || 'none');
-  const [isUrgent, setIsUrgent] = useState<boolean>(
-    task.isUrgent ?? (task.priority === 'urgent_important' || task.priority === 'urgent_not_important')
-  );
-  const [isImportant, setIsImportant] = useState<boolean>(
-    task.isImportant ?? (task.priority === 'urgent_important' || task.priority === 'not_urgent_important')
-  );
+  const [syncedTitle, setSyncedTitle] = useState(task.title || '');
+  const [syncedDescription, setSyncedDescription] = useState(task.description || '');
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+
+  const incomingTitle = task.title || '';
+  if (incomingTitle !== syncedTitle) {
+    setSyncedTitle(incomingTitle);
+    if (title.trim() === syncedTitle.trim()) {
+      setTitle(incomingTitle);
+    }
+  }
+
+  const incomingDescription = task.description || '';
+  if (incomingDescription !== syncedDescription) {
+    setSyncedDescription(incomingDescription);
+    if (description.trim() === syncedDescription.trim()) {
+      setDescription(incomingDescription);
+    }
+  }
+
+  const projectId = task.projectId || '';
+  const tags = task.tags || [];
+  const links = task.links || [];
+  const deadline = task.deadline || '';
+  const priority: TaskPriority = task.priority || 'none';
+  const isUrgent =
+    task.isUrgent ?? (task.priority === 'urgent_important' || task.priority === 'urgent_not_important');
+  const isImportant =
+    task.isImportant ?? (task.priority === 'urgent_important' || task.priority === 'not_urgent_important');
 
   const taskIdRef = useRef(task.id);
   const updateTaskRef = useRef(updateTask);
@@ -78,14 +95,29 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
     title: (task.title || '').trim(),
     description: (task.description || '').trim(),
   });
-  const lastSavedDeadlineRef = useRef<string | undefined>(
-    (task.deadline || '').trim() || undefined
-  );
 
   useEffect(() => {
     taskIdRef.current = task.id;
     updateTaskRef.current = updateTask;
   }, [task.id, updateTask]);
+
+  useEffect(() => {
+    const trimmedIncomingTitle = (task.title || '').trim();
+    if (trimmedIncomingTitle !== lastSavedTextRef.current.title) {
+      if (latestTextRef.current.title.trim() === lastSavedTextRef.current.title) {
+        latestTextRef.current.title = task.title || '';
+      }
+      lastSavedTextRef.current.title = trimmedIncomingTitle;
+    }
+
+    const trimmedIncomingDescription = (task.description || '').trim();
+    if (trimmedIncomingDescription !== lastSavedTextRef.current.description) {
+      if (latestTextRef.current.description.trim() === lastSavedTextRef.current.description) {
+        latestTextRef.current.description = task.description || '';
+      }
+      lastSavedTextRef.current.description = trimmedIncomingDescription;
+    }
+  }, [task.title, task.description]);
 
   const [isExpanded, setIsExpanded] = useState<boolean>(() => {
     try {
@@ -242,17 +274,15 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
 
   const handleProjectChange = (nextProjectId: string) => {
     if (nextProjectId === projectId) return;
-    setProjectId(nextProjectId);
     updateTask(task.id, { projectId: nextProjectId });
     markImmediateSaved();
   };
 
   const handleDeadlineChange = (nextDeadline: string) => {
-    setDeadline(nextDeadline);
     const normalized = nextDeadline.trim() || undefined;
-    if (normalized !== lastSavedDeadlineRef.current) {
+    const currentNormalized = (task.deadline || '').trim() || undefined;
+    if (normalized !== currentNormalized) {
       updateTask(task.id, { deadline: normalized });
-      lastSavedDeadlineRef.current = normalized;
       markImmediateSaved();
     }
   };
@@ -262,9 +292,6 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
     nextUrgent: boolean,
     nextImportant: boolean
   ) => {
-    setPriority(nextPriority);
-    setIsUrgent(nextUrgent);
-    setIsImportant(nextImportant);
     updateTask(task.id, {
       priority: nextPriority,
       isUrgent: nextUrgent,
@@ -274,13 +301,11 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
   };
 
   const handleTagsChange = (nextTags: string[]) => {
-    setTags(nextTags);
     updateTask(task.id, { tags: nextTags });
     markImmediateSaved();
   };
 
   const handleLinksChange = (nextLinks: string[]) => {
-    setLinks(nextLinks);
     updateTask(task.id, { links: nextLinks });
     markImmediateSaved();
   };
@@ -539,6 +564,16 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const [cachedTask, setCachedTask] = useState<Task | null>(task);
   const [prevOpen, setPrevOpen] = useState(isOpen);
   const [sessionKey, setSessionKey] = useState(0);
+  const hadTaskRef = useRef(Boolean(task));
+
+  useEffect(() => {
+    if (isOpen && !task && hadTaskRef.current) {
+      hadTaskRef.current = false;
+      onClose();
+      return;
+    }
+    hadTaskRef.current = Boolean(task);
+  }, [isOpen, task, onClose]);
 
   if (task && task !== cachedTask) {
     setCachedTask(task);

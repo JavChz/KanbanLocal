@@ -44,6 +44,7 @@ export const BoardView: React.FC = () => {
   } = useKanbanStore();
 
   const project = projects.find((p) => p.id === id);
+  const projectExists = Boolean(project);
 
   // Modal states
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -64,18 +65,20 @@ export const BoardView: React.FC = () => {
     taskIdParam && tasks.some((t) => t.id === taskIdParam)
   );
   const effectiveTaskId = isTaskModalOpen ? selectedTaskId : hasMatchingParamTask ? taskIdParam : null;
-  const effectiveTaskModalOpen = isTaskModalOpen || hasMatchingParamTask;
   const selectedTask = effectiveTaskId ? tasks.find((t) => t.id === effectiveTaskId) ?? null : null;
+  const effectiveTaskModalOpen = (isTaskModalOpen || hasMatchingParamTask) && Boolean(selectedTask);
 
-  // Update lastOpenedProject on mount/id change
+  // Update lastOpenedProject on mount/id change or project existence change
   useEffect(() => {
-    if (id && project) {
+    if (id && projectExists) {
       setLastOpenedProject(id);
-    } else if (id && !project) {
-      setLastOpenedProject(null);
+    } else if (id && !projectExists) {
+      if (useKanbanStore.getState().lastOpenedProject === id) {
+        setLastOpenedProject(null);
+      }
       navigate('/', { replace: true });
     }
-  }, [id, project, setLastOpenedProject, navigate]);
+  }, [id, projectExists, setLastOpenedProject, navigate]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {

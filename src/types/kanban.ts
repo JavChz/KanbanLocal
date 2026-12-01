@@ -18,6 +18,7 @@ export interface Task {
   deadline?: string;       // Deadline date (YYYY-MM-DD)
   archived?: boolean;      // Archiving status
   createdAt?: number;      // Timestamp of creation
+  updatedAt?: number;      // Timestamp of last modification
   archivedAt?: number;     // Timestamp when task was archived
   priority?: TaskPriority; // Eisenhower Priority level
   isUrgent?: boolean;      // Direct urgency flag
@@ -40,11 +41,14 @@ export interface Project {
   updatedAt?: number;      // Timestamp of last modification
 }
 
-export interface KanbanState {
+export interface PersistedKanbanData {
   tasks: Task[];
   projects: Project[];
   language: 'en' | 'fr' | 'ja' | 'es';
   lastOpenedProject: string | null;
+}
+
+export interface KanbanState extends PersistedKanbanData {
   // Core Actions
   addTask: (task: Omit<Task, 'id'>, position?: 'top' | 'bottom') => void;
   updateTask: (id: string, updatedFields: Partial<Omit<Task, 'id'>>) => void;

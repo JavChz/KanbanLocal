@@ -90,6 +90,7 @@ const resources = {
       unprioritized: "Unprioritized",
       search_placeholder: "Search tasks...",
       all_projects: "All Projects",
+      all_priorities: "All Priorities",
       status: "Status",
       project: "Project",
       last_opened: "Last opened board",
@@ -220,6 +221,7 @@ const resources = {
       saving: "Saving...",
       saved: "Saved",
       title_required: "Title is required",
+      storage_quota_error: "Failed to save changes: browser storage is full.",
     }
   },
   fr: {
@@ -310,6 +312,7 @@ const resources = {
       unprioritized: "Non priorisées",
       search_placeholder: "Rechercher des tâches...",
       all_projects: "Tous les projets",
+      all_priorities: "Toutes les priorités",
       status: "Statut",
       project: "Projet",
       last_opened: "Dernier tableau ouvert",
@@ -440,6 +443,7 @@ const resources = {
       saving: "Enregistrement...",
       saved: "Enregistré",
       title_required: "Le titre est requis",
+      storage_quota_error: "Échec de l'enregistrement : le stockage du navigateur est plein.",
     }
   },
   ja: {
@@ -530,6 +534,7 @@ const resources = {
       unprioritized: "未分類",
       search_placeholder: "タスクを検索...",
       all_projects: "すべてのプロジェクト",
+      all_priorities: "すべての優先度",
       status: "ステータス",
       project: "プロジェクト",
       last_opened: "最後に開いたボード",
@@ -660,6 +665,7 @@ const resources = {
       saving: "保存中...",
       saved: "保存済み",
       title_required: "タイトルは必須です",
+      storage_quota_error: "変更を保存できませんでした：ブラウザのストレージがいっぱいです。",
     }
   },
   es: {
@@ -750,6 +756,7 @@ const resources = {
       unprioritized: "Sin priorizar",
       search_placeholder: "Buscar tareas...",
       all_projects: "Todos los proyectos",
+      all_priorities: "Todas las prioridades",
       status: "Estado",
       project: "Proyecto",
       last_opened: "Último tablero abierto",
@@ -880,6 +887,7 @@ const resources = {
       saving: "Guardando...",
       saved: "Guardado",
       title_required: "El título es obligatorio",
+      storage_quota_error: "No se pudieron guardar los cambios: el almacenamiento del navegador está lleno.",
     }
   }
 };

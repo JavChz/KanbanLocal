@@ -387,7 +387,10 @@ type MatrixStatusFilter = 'ACTIVE' | 'ALL' | 'TODO' | 'IN_PROGRESS' | 'DONE' | '
 export const MatrixView: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { tasks, projects, updateTask, addTask } = useKanbanStore();
+  const tasks = useKanbanStore((s) => s.tasks);
+  const projects = useKanbanStore((s) => s.projects);
+  const updateTask = useKanbanStore((s) => s.updateTask);
+  const addTask = useKanbanStore((s) => s.addTask);
 
   const [search, setSearch] = useState('');
   const [projectFilter, setProjectFilter] = useState('ALL');

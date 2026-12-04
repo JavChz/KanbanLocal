@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { CheckSquare, Square, ExternalLink } from 'lucide-react';
 
 interface MarkdownPreviewProps {
@@ -95,7 +95,7 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
   return nodes.length > 0 ? nodes : [text];
 }
 
-export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
+export const MarkdownPreview: React.FC<MarkdownPreviewProps> = memo(({
   content,
   emptyText = 'No description provided yet.',
   className = '',
@@ -307,4 +307,4 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
       {elements}
     </div>
   );
-};
+});

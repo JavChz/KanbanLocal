@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { AlignLeft, CheckSquare, Clock, Link2 } from 'lucide-react';
@@ -16,7 +16,7 @@ interface TaskCardVisualProps {
   dragProps?: React.HTMLAttributes<HTMLDivElement>;
 }
 
-export const TaskCardVisual: React.FC<TaskCardVisualProps> = ({
+export const TaskCardVisual: React.FC<TaskCardVisualProps> = memo(({
   task,
   onClick,
   isDragging = false,
@@ -131,14 +131,14 @@ export const TaskCardVisual: React.FC<TaskCardVisualProps> = ({
       )}
     </div>
   );
-};
+});
 
 interface TaskCardProps {
   task: Task;
-  onClick: (e: React.MouseEvent) => void;
+  onTaskClick: (task: Task, e: React.MouseEvent) => void;
 }
 
-export const TaskCard: React.FC<TaskCardProps> = ({ task, onClick }) => {
+export const TaskCard: React.FC<TaskCardProps> = memo(({ task, onTaskClick }) => {
   const {
     attributes,
     listeners,
@@ -166,8 +166,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onClick }) => {
         if (transform && (Math.abs(transform.x) > 3 || Math.abs(transform.y) > 3)) {
           return;
         }
-        onClick(e);
+        onTaskClick(task, e);
       }}
     />
   );
-};
+});

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tag, Plus, X } from 'lucide-react';
 import { Button } from '../ui/Button';
@@ -8,7 +8,7 @@ interface TaskTagsEditorProps {
   onChangeTags: (tags: string[]) => void;
 }
 
-export const TaskTagsEditor: React.FC<TaskTagsEditorProps> = ({
+export const TaskTagsEditor: React.FC<TaskTagsEditorProps> = memo(({
   tags,
   onChangeTags,
 }) => {
@@ -70,4 +70,4 @@ export const TaskTagsEditor: React.FC<TaskTagsEditorProps> = ({
       </form>
     </div>
   );
-};
+});

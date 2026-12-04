@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { memo, useState, useEffect, useMemo } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useTranslation } from 'react-i18next';
@@ -18,7 +18,7 @@ interface ColumnProps {
   onPrioritize?: () => void;
 }
 
-export const Column: React.FC<ColumnProps> = ({
+export const Column: React.FC<ColumnProps> = memo(({
   status,
   title,
   tasks,
@@ -31,6 +31,7 @@ export const Column: React.FC<ColumnProps> = ({
   const { setNodeRef, isOver } = useDroppable({ id: status });
   const [isAdding, setIsAdding] = useState(false);
   const [addingPosition, setAddingPosition] = useState<'top' | 'bottom'>('top');
+  const itemIds = useMemo(() => tasks.map((t) => t.id), [tasks]);
 
   // Listen for shortcut event to trigger task creation in the TODO column
   useEffect(() => {
@@ -97,25 +98,25 @@ export const Column: React.FC<ColumnProps> = ({
           />
         )}
 
-        {tasks.length === 0 && !isAdding ? (
-          <div
-            className={`flex-1 min-h-[120px] rounded-xl border border-dashed flex items-center justify-center p-4 text-center text-xs transition-colors duration-150 select-none ${
-              isOver
-                ? 'border-[var(--project-color,var(--color-blue-500))]/50 text-slate-600 dark:text-slate-300 bg-slate-200/30 dark:bg-white/[0.03]'
-                : 'border-slate-300/60 dark:border-white/8 text-slate-400 dark:text-slate-500'
-            }`}
-          >
-            <span>{t('no_tasks')}</span>
-          </div>
-        ) : (
-          <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+        <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
+          {tasks.length === 0 && !isAdding ? (
+            <div
+              className={`flex-1 min-h-[120px] rounded-xl border border-dashed flex items-center justify-center p-4 text-center text-xs transition-colors duration-150 select-none ${
+                isOver
+                  ? 'border-[var(--project-color,var(--color-blue-500))]/50 text-slate-600 dark:text-slate-300 bg-slate-200/30 dark:bg-white/[0.03]'
+                  : 'border-slate-300/60 dark:border-white/8 text-slate-400 dark:text-slate-500'
+              }`}
+            >
+              <span>{t('no_tasks')}</span>
+            </div>
+          ) : (
             <div className="flex flex-col gap-2">
               {tasks.map((task) => (
-                <TaskCard key={task.id} task={task} onClick={(e) => onTaskClick(task, e)} />
+                <TaskCard key={task.id} task={task} onTaskClick={onTaskClick} />
               ))}
             </div>
-          </SortableContext>
-        )}
+          )}
+        </SortableContext>
       </div>
 
       {/* Column Footer: Bottom Add Task Button or Composer */}
@@ -137,4 +138,4 @@ export const Column: React.FC<ColumnProps> = ({
       )}
     </div>
   );
-};
+});

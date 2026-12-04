@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Archive, Edit, ArrowDownWideNarrow } from 'lucide-react';
 import { Button } from '../ui/Button';
@@ -13,7 +13,7 @@ interface BoardHeaderProps {
   onPrioritize?: () => void;
 }
 
-export const BoardHeader: React.FC<BoardHeaderProps> = ({
+const BoardHeaderInner: React.FC<BoardHeaderProps> = ({
   project,
   onOpenArchive,
   onOpenEdit,
@@ -23,9 +23,15 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
   const colorStyles = getColorStyles(project.color);
   const hasBgImage =
     project.background && (project.background.type === 'image' || project.background.type === 'custom');
-  const archivedCount = useKanbanStore((state) =>
-    state.tasks.filter((t) => t.projectId === project.id && t.archived).length
-  );
+  const archivedCount = useKanbanStore((state) => {
+    let count = 0;
+    for (const task of state.tasks) {
+      if (task.projectId === project.id && task.archived) {
+        count++;
+      }
+    }
+    return count;
+  });
 
   return (
     <div
@@ -99,3 +105,17 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
     </div>
   );
 };
+
+export const BoardHeader = memo(BoardHeaderInner, (prev, next) => {
+  return (
+    prev.project.id === next.project.id &&
+    prev.project.name === next.project.name &&
+    prev.project.color === next.project.color &&
+    prev.project.customId === next.project.customId &&
+    prev.project.description === next.project.description &&
+    prev.project.background?.type === next.project.background?.type &&
+    prev.onOpenArchive === next.onOpenArchive &&
+    prev.onOpenEdit === next.onOpenEdit &&
+    prev.onPrioritize === next.onPrioritize
+  );
+});

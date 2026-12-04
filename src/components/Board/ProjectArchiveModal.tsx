@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
@@ -44,14 +44,17 @@ const PRIORITY_WEIGHTS: Record<TaskPriority | 'none', number> = {
   none: 0,
 };
 
-export const ProjectArchiveModal: React.FC<ProjectArchiveModalProps> = ({
+const ProjectArchiveModalInner: React.FC<ProjectArchiveModalProps> = ({
   projectId,
   isOpen,
   onClose,
   onSelectTask,
 }) => {
   const { t, i18n } = useTranslation();
-  const { tasks, projects, updateTask, deleteTask } = useKanbanStore();
+  const tasks = useKanbanStore((s) => s.tasks);
+  const projects = useKanbanStore((s) => s.projects);
+  const updateTask = useKanbanStore((s) => s.updateTask);
+  const deleteTask = useKanbanStore((s) => s.deleteTask);
 
   const project = projects.find((p) => p.id === projectId);
   const projectColorVar = resolveProjectColorVar(project?.color);
@@ -539,4 +542,25 @@ export const ProjectArchiveModal: React.FC<ProjectArchiveModalProps> = ({
       />
     </>
   );
+};
+
+export const ProjectArchiveModal: React.FC<ProjectArchiveModalProps> = (props) => {
+  const [mounted, setMounted] = useState(props.isOpen);
+  const [prevOpen, setPrevOpen] = useState(props.isOpen);
+
+  if (props.isOpen !== prevOpen) {
+    setPrevOpen(props.isOpen);
+    if (props.isOpen) {
+      setMounted(true);
+    }
+  }
+
+  useEffect(() => {
+    if (props.isOpen || !mounted) return;
+    const timer = window.setTimeout(() => setMounted(false), 160);
+    return () => window.clearTimeout(timer);
+  }, [props.isOpen, mounted]);
+
+  if (!mounted) return null;
+  return <ProjectArchiveModalInner {...props} />;
 };

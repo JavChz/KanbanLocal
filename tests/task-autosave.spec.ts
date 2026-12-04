@@ -296,4 +296,47 @@ test.describe('TaskModal auto-save', () => {
     const stored = await readStoredTask(page, 'task-6');
     expect(stored?.projectId).toBe('proj-2');
   });
+
+  test('applies and toggles checklist prefix across all selected lines in TaskDescriptionEditor', async ({
+    page,
+  }) => {
+    await seedInitialState(page, [
+      {
+        id: 'task-7',
+        title: 'Multi-line Checklist',
+        projectId: 'proj-1',
+        status: 'TODO',
+        description: '',
+        tags: [],
+        links: [],
+      },
+    ]);
+
+    await page.goto('/KanbanLocal/#/project/proj-1');
+    await page
+      .locator('div.glass-card', { hasText: 'Multi-line Checklist' })
+      .locator('span')
+      .first()
+      .click();
+
+    const dialog = page.getByRole('dialog');
+    const textarea = dialog.locator('textarea[placeholder="Description"]');
+    await textarea.fill('First item\nSecond item\nThird item');
+    await textarea.selectText();
+
+    await dialog.locator('button[title="Checklist Item"]').click();
+    await expect(textarea).toHaveValue('- [ ] First item\n- [ ] Second item\n- [ ] Third item');
+    await expect(dialog.getByRole('status')).toContainText('Saved');
+
+    let stored = await readStoredTask(page, 'task-7');
+    expect(stored?.description).toBe('- [ ] First item\n- [ ] Second item\n- [ ] Third item');
+
+    // Clicking again toggles all selected lines back off
+    await dialog.locator('button[title="Checklist Item"]').click();
+    await expect(textarea).toHaveValue('First item\nSecond item\nThird item');
+    await expect(dialog.getByRole('status')).toContainText('Saved');
+
+    stored = await readStoredTask(page, 'task-7');
+    expect(stored?.description).toBe('First item\nSecond item\nThird item');
+  });
 });

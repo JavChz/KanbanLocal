@@ -29,7 +29,10 @@ export const HomeView: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { projects, tasks, addProject, reorderProjects } = useKanbanStore();
+  const projects = useKanbanStore((s) => s.projects);
+  const tasks = useKanbanStore((s) => s.tasks);
+  const addProject = useKanbanStore((s) => s.addProject);
+  const reorderProjects = useKanbanStore((s) => s.reorderProjects);
 
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activeCardWidth, setActiveCardWidth] = useState<number | undefined>(undefined);

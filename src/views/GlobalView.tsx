@@ -60,7 +60,8 @@ function loadInitialSort(): SortState {
 export const GlobalView: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { tasks, projects } = useKanbanStore();
+  const tasks = useKanbanStore((s) => s.tasks);
+  const projects = useKanbanStore((s) => s.projects);
 
   const [viewMode, setViewMode] = useState<'list' | 'projects'>(() => {
     const saved = localStorage.getItem('global_view_mode');

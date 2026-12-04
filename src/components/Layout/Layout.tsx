@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useKanbanStore } from '../../store/useKanbanStore';
 import { ChevronRight } from 'lucide-react';
@@ -13,14 +13,18 @@ interface LayoutProps {
 }
 
 export const Layout: React.FC<LayoutProps> = ({ children }) => {
-  const { projects } = useKanbanStore();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const location = useLocation();
 
   const match = location.pathname.match(/^\/project\/([^/]+)/);
   const activeProjectId = match ? match[1] : null;
-  const activeProject = activeProjectId ? projects.find((p) => p.id === activeProjectId) : null;
+  const bgType = useKanbanStore((s) =>
+    activeProjectId ? s.projects.find((p) => p.id === activeProjectId)?.background?.type : undefined
+  );
+  const bgValue = useKanbanStore((s) =>
+    activeProjectId ? s.projects.find((p) => p.id === activeProjectId)?.background?.value : undefined
+  );
 
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     try {
@@ -32,7 +36,12 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
   });
 
   // Pass primitive background fields so task updates never tear down active background
-  useProjectBackground(activeProject?.background?.type, activeProject?.background?.value);
+  useProjectBackground(bgType, bgValue);
+
+  const handleCloseSidebar = useCallback(() => setIsSidebarOpen(false), []);
+  const handleCollapseSidebar = useCallback(() => setIsSidebarCollapsed(true), []);
+  const handleOpenSettings = useCallback(() => setIsAboutOpen(true), []);
+  const handleCloseSettings = useCallback(() => setIsAboutOpen(false), []);
 
   useEffect(() => {
     try {
@@ -44,18 +53,17 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
 
   // Listen to custom trigger event to open settings modal
   useEffect(() => {
-    const handleOpenSettings = () => {
+    const handleOpenSettingsEvent = () => {
       setIsAboutOpen(true);
     };
-    window.addEventListener('trigger-open-settings', handleOpenSettings);
+    window.addEventListener('trigger-open-settings', handleOpenSettingsEvent);
     return () => {
-      window.removeEventListener('trigger-open-settings', handleOpenSettings);
+      window.removeEventListener('trigger-open-settings', handleOpenSettingsEvent);
     };
   }, []);
 
-  const bgConfig = activeProject?.background;
-  const hasCustomBg = bgConfig && bgConfig.type !== 'theme';
-  const isBgImage = bgConfig && (bgConfig.type === 'image' || bgConfig.type === 'custom');
+  const hasCustomBg = Boolean(bgType && bgType !== 'theme');
+  const isBgImage = bgType === 'image' || bgType === 'custom';
 
   const containerBgClass = hasCustomBg
     ? isBgImage
@@ -86,15 +94,15 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
       <Sidebar
         isSidebarOpen={isSidebarOpen}
         isSidebarCollapsed={isSidebarCollapsed}
-        onCloseSidebar={() => setIsSidebarOpen(false)}
-        onCollapseSidebar={() => setIsSidebarCollapsed(true)}
-        onOpenSettings={() => setIsAboutOpen(true)}
+        onCloseSidebar={handleCloseSidebar}
+        onCollapseSidebar={handleCollapseSidebar}
+        onOpenSettings={handleOpenSettings}
       />
 
       {/* Settings & About Modal */}
       <SettingsModal
         isOpen={isAboutOpen}
-        onClose={() => setIsAboutOpen(false)}
+        onClose={handleCloseSettings}
       />
 
       {/* Main Content Pane */}

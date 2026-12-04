@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { memo, useState, useRef, useMemo, useDeferredValue } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Bold,
@@ -16,6 +16,7 @@ import {
   Minimize2,
 } from 'lucide-react';
 import { MarkdownPreview } from '../ui/MarkdownPreview';
+import { applyLinePrefixToSelection } from '../../utils/markdown';
 
 interface TaskDescriptionEditorProps {
   value: string;
@@ -29,7 +30,7 @@ interface TaskDescriptionEditorProps {
 
 type EditorMode = 'write' | 'preview';
 
-export const TaskDescriptionEditor: React.FC<TaskDescriptionEditorProps> = ({
+export const TaskDescriptionEditor: React.FC<TaskDescriptionEditorProps> = memo(({
   value,
   onChange,
   onBlur,
@@ -41,16 +42,40 @@ export const TaskDescriptionEditor: React.FC<TaskDescriptionEditorProps> = ({
   const { t } = useTranslation();
   const [mode, setMode] = useState<EditorMode>('write');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const deferredValue = useDeferredValue(value);
 
-  // Compute text statistics
+  // Compute text statistics in a single pass without array allocations
   const stats = useMemo(() => {
-    const trimmed = value.trim();
-    const words = trimmed ? trimmed.split(/\s+/).filter(Boolean).length : 0;
-    const characters = value.length;
-    const lines = value ? value.split('\n').length : 0;
+    const characters = deferredValue.length;
+    if (characters === 0) {
+      return { words: 0, characters: 0, lines: 0, readMinutes: 1 };
+    }
+    let words = 0;
+    let lines = 1;
+    let inWord = false;
+    for (let i = 0; i < characters; i++) {
+      const code = deferredValue.charCodeAt(i);
+      if (code === 10) {
+        lines++;
+      }
+      const isSpace =
+        code === 32 ||
+        code === 9 ||
+        code === 10 ||
+        code === 13 ||
+        code === 11 ||
+        code === 12 ||
+        code === 160;
+      if (isSpace) {
+        inWord = false;
+      } else if (!inWord) {
+        inWord = true;
+        words++;
+      }
+    }
     const readMinutes = Math.max(1, Math.ceil(words / 200));
     return { words, characters, lines, readMinutes };
-  }, [value]);
+  }, [deferredValue]);
 
   // Text insertion helper for toolbar buttons
   const insertText = (before: string, after: string = '', defaultText: string = '') => {
@@ -75,35 +100,23 @@ export const TaskDescriptionEditor: React.FC<TaskDescriptionEditorProps> = ({
     }, 0);
   };
 
-  // Line prefix helper (for lists, headers, quotes)
+  // Line prefix helper (for checklists, lists, headers, quotes) across single or multi-line selections
   const insertLinePrefix = (prefix: string) => {
     const textarea = textareaRef.current;
     if (!textarea) return;
 
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const lineStart = value.lastIndexOf('\n', start - 1) + 1;
-    const lineEnd = value.indexOf('\n', end);
-    const effectiveLineEnd = lineEnd === -1 ? value.length : lineEnd;
+    const result = applyLinePrefixToSelection(
+      value,
+      textarea.selectionStart,
+      textarea.selectionEnd,
+      prefix
+    );
+    onChange(result.value);
 
-    const currentLine = value.substring(lineStart, effectiveLineEnd);
-    let updatedLine = '';
-
-    if (currentLine.startsWith(prefix)) {
-      // Toggle off
-      updatedLine = currentLine.substring(prefix.length);
-    } else {
-      // Add prefix
-      updatedLine = prefix + currentLine;
-    }
-
-    const newValue = value.substring(0, lineStart) + updatedLine + value.substring(effectiveLineEnd);
-    onChange(newValue);
-
-    setTimeout(() => {
+    requestAnimationFrame(() => {
       textarea.focus();
-      textarea.setSelectionRange(lineStart + updatedLine.length, lineStart + updatedLine.length);
-    }, 0);
+      textarea.setSelectionRange(result.selectionStart, result.selectionEnd);
+    });
   };
 
   // Keyboard navigation & shortcuts
@@ -372,4 +385,4 @@ export const TaskDescriptionEditor: React.FC<TaskDescriptionEditorProps> = ({
       </div>
     </div>
   );
-};
+});

@@ -17,11 +17,13 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
 }) => {
   const { t } = useTranslation();
   const location = useLocation();
-  const { projects } = useKanbanStore();
 
   const match = location.pathname.match(/^\/project\/([^/]+)/);
-  const activeProject = match ? projects.find((p) => p.id === match[1]) : null;
-  const projectAccentColor = resolveProjectColorVar(activeProject?.color);
+  const activeProjectId = match ? match[1] : null;
+  const activeProjectColor = useKanbanStore((s) =>
+    activeProjectId ? s.projects.find((p) => p.id === activeProjectId)?.color : undefined
+  );
+  const projectAccentColor = resolveProjectColorVar(activeProjectColor);
 
   return (
     <header className="md:hidden flex items-center justify-between px-4 py-3 glass-panel border-b border-slate-200/70 dark:border-white/8 sticky top-0 z-[var(--z-sticky)]">

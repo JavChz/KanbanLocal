@@ -507,4 +507,59 @@ describe('storageSync and delta operations', () => {
     expect(importResult.state.projects.map((p) => p.id)).toEqual(['p2']);
     expect(importResult.state.tasks[0].updatedAt).toBe(9999);
   });
+
+  it('skips JSON.parse on consecutive single-tab commits and rebases when another tab writes', () => {
+    const storage = makeMemoryStorage();
+    seedStorage(storage, {
+      projects: [makeProject('p1')],
+      tasks: [makeTask('t1', 'p1', { title: 'Initial' })],
+    });
+
+    const tabA = createStorageSyncEngine({ storage, tabId: 'tab-a', createChannel: () => null });
+    const tabB = createStorageSyncEngine({ storage, tabId: 'tab-b', createChannel: () => null });
+    tabA.loadInitialState();
+    tabB.loadInitialState();
+
+    const parseSpy = vi.spyOn(JSON, 'parse');
+
+    tabA.commit({
+      type: 'UPDATE_TASK',
+      id: 't1',
+      patch: { title: 'Edit 1' },
+      timestamp: 2000,
+    });
+    tabA.commit({
+      type: 'UPDATE_TASK',
+      id: 't1',
+      patch: { description: 'Edit 2' },
+      timestamp: 2100,
+    });
+
+    expect(parseSpy).not.toHaveBeenCalled();
+
+    // Another tab writes directly to storage -> next commit in Tab A parses and rebases
+    tabB.commit({
+      type: 'ADD_TASK',
+      task: makeTask('t2', 'p1', { title: 'From Tab B' }),
+      position: 'bottom',
+      timestamp: 2200,
+    });
+
+    parseSpy.mockClear();
+    const rebased = tabA.commit({
+      type: 'UPDATE_TASK',
+      id: 't1',
+      patch: { tags: ['fast'] },
+      timestamp: 2300,
+    });
+
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+    expect(rebased.syncedFromStorage).toBe(true);
+    expect(rebased.state.tasks.map((t) => t.id)).toEqual(['t1', 't2']);
+    expect(rebased.state.tasks[0]).toMatchObject({
+      title: 'Edit 1',
+      description: 'Edit 2',
+      tags: ['fast'],
+    });
+  });
 });

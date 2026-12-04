@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link2, Plus, X, ExternalLink } from 'lucide-react';
 import { Button } from '../ui/Button';
@@ -8,7 +8,7 @@ interface TaskLinksEditorProps {
   onChangeLinks: (links: string[]) => void;
 }
 
-export const TaskLinksEditor: React.FC<TaskLinksEditorProps> = ({
+export const TaskLinksEditor: React.FC<TaskLinksEditorProps> = memo(({
   links,
   onChangeLinks,
 }) => {
@@ -78,4 +78,4 @@ export const TaskLinksEditor: React.FC<TaskLinksEditorProps> = ({
       </form>
     </div>
   );
-};
+});

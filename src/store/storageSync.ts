@@ -232,6 +232,13 @@ export function createStorageSyncEngine(
   let localRevision = 0;
   let lastVersion = 0;
   let lastKnownState: PersistedKanbanData = { ...DEFAULT_PERSISTED_DATA };
+  let lastHeadMeta: SyncMeta = {
+    revision: 0,
+    updatedAt: 0,
+    updatedBy: 'init',
+    recentOpIds: [],
+  };
+  let hasLoaded = false;
   let unconfirmedOps: UnconfirmedOpEntry[] = [];
   let channel: SyncChannelLike | null = null;
 
@@ -301,6 +308,8 @@ export function createStorageSyncEngine(
     localRevision = parsed.envelope.meta.revision;
     lastVersion = parsed.envelope.version;
     lastKnownState = parsed.envelope.state;
+    lastHeadMeta = parsed.envelope.meta;
+    hasLoaded = true;
     return lastKnownState;
   };
 
@@ -316,13 +325,14 @@ export function createStorageSyncEngine(
       }
     }
 
-    const syncedFromStorage = storageReadable && raw !== lastRawSnapshot;
-    const parsed = storageReadable
-      ? parsePersistedEnvelope(raw)
-      : { valid: false, envelope: null };
+    const syncedFromStorage = storageReadable && (!hasLoaded || raw !== lastRawSnapshot);
+    const parsed =
+      storageReadable && syncedFromStorage
+        ? parsePersistedEnvelope(raw)
+        : { valid: false, envelope: null };
 
-    const headEnvelope: PersistedEnvelope =
-      parsed.valid && parsed.envelope
+    const headEnvelope: PersistedEnvelope = syncedFromStorage
+      ? parsed.valid && parsed.envelope
         ? parsed.envelope
         : {
             state: lastKnownState,
@@ -333,10 +343,15 @@ export function createStorageSyncEngine(
               updatedBy: tabId,
               recentOpIds: [],
             },
-          };
+          }
+      : {
+          state: lastKnownState,
+          version: lastVersion,
+          meta: lastHeadMeta,
+        };
 
     const currentTime = now();
-    if (parsed.valid && parsed.envelope) {
+    if (!syncedFromStorage || (parsed.valid && parsed.envelope)) {
       pruneUnconfirmedOps(headEnvelope.meta, currentTime);
     }
 
@@ -348,6 +363,8 @@ export function createStorageSyncEngine(
         localRevision = headEnvelope.meta.revision;
         lastVersion = headEnvelope.version;
         lastKnownState = headEnvelope.state;
+        lastHeadMeta = headEnvelope.meta;
+        hasLoaded = true;
       }
       return {
         state: headEnvelope.state,
@@ -381,6 +398,8 @@ export function createStorageSyncEngine(
           localRevision = headEnvelope.meta.revision;
           lastVersion = headEnvelope.version;
           lastKnownState = headEnvelope.state;
+          lastHeadMeta = headEnvelope.meta;
+          hasLoaded = true;
         }
         return {
           state: headEnvelope.state,
@@ -394,6 +413,8 @@ export function createStorageSyncEngine(
     localRevision = nextRevision;
     lastVersion = nextEnvelope.version;
     lastKnownState = nextState;
+    lastHeadMeta = nextEnvelope.meta;
+    hasLoaded = true;
 
     unconfirmedOps.push({
       opId,
@@ -494,6 +515,8 @@ export function createStorageSyncEngine(
             localRevision = nextRevision;
             lastVersion = nextEnvelope.version;
             lastKnownState = mergedState;
+            lastHeadMeta = nextEnvelope.meta;
+            hasLoaded = true;
 
             broadcastUpdate(nextRevision);
             onRemoteUpdate?.(mergedState, nextEnvelope.meta);
@@ -511,6 +534,8 @@ export function createStorageSyncEngine(
     localRevision = head.meta.revision;
     lastVersion = head.version;
     lastKnownState = head.state;
+    lastHeadMeta = head.meta;
+    hasLoaded = true;
 
     onRemoteUpdate?.(head.state, head.meta);
     return head.state;

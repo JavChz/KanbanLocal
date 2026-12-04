@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '../ui/Modal';
 import { Input } from '../ui/Input';
@@ -25,7 +25,7 @@ interface EditProjectModalProps {
   onDelete: (transferToProjectId?: string) => void;
 }
 
-export const EditProjectModal: React.FC<EditProjectModalProps> = ({
+const EditProjectModalInner: React.FC<EditProjectModalProps> = ({
   project,
   isOpen,
   onClose,
@@ -33,10 +33,18 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
   onDelete,
 }) => {
   const { t } = useTranslation();
-  const { projects, tasks, moveAllTasks } = useKanbanStore();
+  const projects = useKanbanStore((s) => s.projects);
+  const tasks = useKanbanStore((s) => s.tasks);
+  const moveAllTasks = useKanbanStore((s) => s.moveAllTasks);
 
-  const projectTasks = tasks.filter((t) => t.projectId === project.id);
-  const otherProjects = projects.filter((p) => p.id !== project.id);
+  const projectTasks = useMemo(
+    () => tasks.filter((t) => t.projectId === project.id),
+    [tasks, project.id]
+  );
+  const otherProjects = useMemo(
+    () => projects.filter((p) => p.id !== project.id),
+    [projects, project.id]
+  );
 
   const [name, setName] = useState(project.name);
   const [color, setColor] = useState(project.color);
@@ -388,4 +396,25 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
       </Modal>
     </>
   );
+};
+
+export const EditProjectModal: React.FC<EditProjectModalProps> = (props) => {
+  const [mounted, setMounted] = useState(props.isOpen);
+  const [prevOpen, setPrevOpen] = useState(props.isOpen);
+
+  if (props.isOpen !== prevOpen) {
+    setPrevOpen(props.isOpen);
+    if (props.isOpen) {
+      setMounted(true);
+    }
+  }
+
+  useEffect(() => {
+    if (props.isOpen || !mounted) return;
+    const timer = window.setTimeout(() => setMounted(false), 160);
+    return () => window.clearTimeout(timer);
+  }, [props.isOpen, mounted]);
+
+  if (!mounted) return null;
+  return <EditProjectModalInner {...props} />;
 };

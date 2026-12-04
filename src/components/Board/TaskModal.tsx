@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { Task, TaskPriority } from '../../types/kanban';
 import { Modal } from '../ui/Modal';
 import { Input } from '../ui/Input';
@@ -26,6 +26,7 @@ import { TaskDescriptionEditor } from './TaskDescriptionEditor';
 import { TaskPrioritySelector } from './TaskPrioritySelector';
 
 const TEXT_AUTOSAVE_DEBOUNCE_MS = 400;
+const EMPTY_STRING_ARRAY: string[] = [];
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'invalid_title';
 
@@ -47,7 +48,21 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
   onClose,
 }) => {
   const { t } = useTranslation();
-  const { updateTask, deleteTask, projects } = useKanbanStore();
+  const updateTask = useKanbanStore((s) => s.updateTask);
+  const deleteTask = useKanbanStore((s) => s.deleteTask);
+  const projectsKey = useKanbanStore((s) =>
+    s.projects.map((p) => `${p.id}\0${p.name}`).join('\n')
+  );
+  const projectOptions = useMemo(() => {
+    if (!projectsKey) return [];
+    return projectsKey.split('\n').map((entry) => {
+      const sepIndex = entry.indexOf('\0');
+      return {
+        value: entry.slice(0, sepIndex),
+        label: entry.slice(sepIndex + 1),
+      };
+    });
+  }, [projectsKey]);
 
   const [title, setTitle] = useState(task.title || '');
   const [description, setDescription] = useState(task.description || '');
@@ -73,8 +88,11 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
   }
 
   const projectId = task.projectId || '';
-  const tags = task.tags || [];
-  const links = task.links || [];
+  const projectColor = useKanbanStore((s) =>
+    projectId ? s.projects.find((p) => p.id === projectId)?.color : undefined
+  );
+  const tags = task.tags ?? EMPTY_STRING_ARRAY;
+  const links = task.links ?? EMPTY_STRING_ARRAY;
   const deadline = task.deadline || '';
   const priority: TaskPriority = task.priority || 'none';
   const isUrgent =
@@ -84,6 +102,7 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
 
   const taskIdRef = useRef(task.id);
   const updateTaskRef = useRef(updateTask);
+  const onCloseRef = useRef(onClose);
   const debounceTimerRef = useRef<number | null>(null);
   const isDeletedRef = useRef(false);
   const hasSavedRef = useRef(false);
@@ -99,7 +118,8 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
   useEffect(() => {
     taskIdRef.current = task.id;
     updateTaskRef.current = updateTask;
-  }, [task.id, updateTask]);
+    onCloseRef.current = onClose;
+  }, [task.id, updateTask, onClose]);
 
   useEffect(() => {
     const trimmedIncomingTitle = (task.title || '').trim();
@@ -127,7 +147,7 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
     }
   });
 
-  const toggleExpanded = () => {
+  const toggleExpanded = useCallback(() => {
     setIsExpanded((prev) => {
       const next = !prev;
       try {
@@ -137,7 +157,7 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
       }
       return next;
     });
-  };
+  }, []);
 
   // Keyboard shortcut to toggle expand/collapse (Alt + F)
   useEffect(() => {
@@ -150,7 +170,7 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, toggleExpanded]);
 
   const flushPendingTextSaves = useCallback((updateUiStatus = true) => {
     if (debounceTimerRef.current !== null) {
@@ -251,10 +271,14 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
     return () => flushPendingTextSaves(false);
   }, [flushPendingTextSaves]);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     flushPendingTextSaves(false);
-    onClose();
-  };
+    onCloseRef.current();
+  }, [flushPendingTextSaves]);
+
+  const handleBlurFlush = useCallback(() => {
+    flushPendingTextSaves(true);
+  }, [flushPendingTextSaves]);
 
   const handleTitleChange = (nextTitle: string) => {
     setTitle(nextTitle);
@@ -262,53 +286,67 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
     scheduleTextSave();
   };
 
-  const handleDescriptionChange = (nextDescription: string, immediate = false) => {
-    setDescription(nextDescription);
-    latestTextRef.current.description = nextDescription;
-    if (immediate) {
-      flushPendingTextSaves(true);
-    } else {
-      scheduleTextSave();
-    }
-  };
+  const handleDescriptionChange = useCallback(
+    (nextDescription: string, immediate = false) => {
+      setDescription(nextDescription);
+      latestTextRef.current.description = nextDescription;
+      if (immediate) {
+        flushPendingTextSaves(true);
+      } else {
+        scheduleTextSave();
+      }
+    },
+    [flushPendingTextSaves, scheduleTextSave]
+  );
 
-  const handleProjectChange = (nextProjectId: string) => {
-    if (nextProjectId === projectId) return;
-    updateTask(task.id, { projectId: nextProjectId });
-    markImmediateSaved();
-  };
-
-  const handleDeadlineChange = (nextDeadline: string) => {
-    const normalized = nextDeadline.trim() || undefined;
-    const currentNormalized = (task.deadline || '').trim() || undefined;
-    if (normalized !== currentNormalized) {
-      updateTask(task.id, { deadline: normalized });
+  const handleProjectChange = useCallback(
+    (nextProjectId: string) => {
+      if (nextProjectId === projectId) return;
+      updateTaskRef.current(taskIdRef.current, { projectId: nextProjectId });
       markImmediateSaved();
-    }
-  };
+    },
+    [projectId, markImmediateSaved]
+  );
 
-  const handlePriorityChange = (
-    nextPriority: TaskPriority,
-    nextUrgent: boolean,
-    nextImportant: boolean
-  ) => {
-    updateTask(task.id, {
-      priority: nextPriority,
-      isUrgent: nextUrgent,
-      isImportant: nextImportant,
-    });
-    markImmediateSaved();
-  };
+  const handleDeadlineChange = useCallback(
+    (nextDeadline: string) => {
+      const normalized = nextDeadline.trim() || undefined;
+      const currentNormalized = (task.deadline || '').trim() || undefined;
+      if (normalized !== currentNormalized) {
+        updateTaskRef.current(taskIdRef.current, { deadline: normalized });
+        markImmediateSaved();
+      }
+    },
+    [task.deadline, markImmediateSaved]
+  );
 
-  const handleTagsChange = (nextTags: string[]) => {
-    updateTask(task.id, { tags: nextTags });
-    markImmediateSaved();
-  };
+  const handlePriorityChange = useCallback(
+    (nextPriority: TaskPriority, nextUrgent: boolean, nextImportant: boolean) => {
+      updateTaskRef.current(taskIdRef.current, {
+        priority: nextPriority,
+        isUrgent: nextUrgent,
+        isImportant: nextImportant,
+      });
+      markImmediateSaved();
+    },
+    [markImmediateSaved]
+  );
 
-  const handleLinksChange = (nextLinks: string[]) => {
-    updateTask(task.id, { links: nextLinks });
-    markImmediateSaved();
-  };
+  const handleTagsChange = useCallback(
+    (nextTags: string[]) => {
+      updateTaskRef.current(taskIdRef.current, { tags: nextTags });
+      markImmediateSaved();
+    },
+    [markImmediateSaved]
+  );
+
+  const handleLinksChange = useCallback(
+    (nextLinks: string[]) => {
+      updateTaskRef.current(taskIdRef.current, { links: nextLinks });
+      markImmediateSaved();
+    },
+    [markImmediateSaved]
+  );
 
   const handleConfirmDelete = () => {
     isDeletedRef.current = true;
@@ -371,11 +409,14 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
     </div>
   );
 
-  const project = projects.find((p) => p.id === projectId);
-  const projectColorVar = resolveProjectColorVar(project?.color);
-  const combinedStyle: React.CSSProperties = {
-    ...(projectColorVar ? { '--project-color': projectColorVar } : {}),
-  } as React.CSSProperties;
+  const projectColorVar = resolveProjectColorVar(projectColor);
+  const combinedStyle = useMemo<React.CSSProperties>(
+    () =>
+      (projectColorVar
+        ? { '--project-color': projectColorVar }
+        : {}) as React.CSSProperties,
+    [projectColorVar]
+  );
 
   return (
     <>
@@ -409,7 +450,7 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
               label={t('task_title')}
               value={title}
               onChange={(e) => handleTitleChange(e.target.value)}
-              onBlur={() => flushPendingTextSaves(true)}
+              onBlur={handleBlurFlush}
               placeholder={t('task_title')}
               error={!title.trim() ? t('title_required', 'Title is required') : undefined}
               onKeyDown={(e) => {
@@ -427,7 +468,7 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
             <TaskDescriptionEditor
               value={description}
               onChange={handleDescriptionChange}
-              onBlur={() => flushPendingTextSaves(true)}
+              onBlur={handleBlurFlush}
               isExpanded={isExpanded}
               onToggleExpand={toggleExpanded}
               onClose={handleClose}
@@ -447,10 +488,7 @@ const TaskModalContent: React.FC<TaskModalContentProps> = ({
               label={t('project')}
               value={projectId}
               onChange={(e) => handleProjectChange(e.target.value)}
-              options={projects.map((p) => ({
-                value: p.id,
-                label: p.name,
-              }))}
+              options={projectOptions}
             />
 
             <Input
@@ -564,6 +602,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const [cachedTask, setCachedTask] = useState<Task | null>(task);
   const [prevOpen, setPrevOpen] = useState(isOpen);
   const [sessionKey, setSessionKey] = useState(0);
+  const [mounted, setMounted] = useState(isOpen);
   const hadTaskRef = useRef(Boolean(task));
 
   useEffect(() => {
@@ -575,7 +614,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     hadTaskRef.current = Boolean(task);
   }, [isOpen, task, onClose]);
 
-  if (task && task !== cachedTask) {
+  if (isOpen && task && task !== cachedTask) {
     setCachedTask(task);
   }
 
@@ -583,10 +622,17 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     setPrevOpen(isOpen);
     if (isOpen) {
       setSessionKey((k) => k + 1);
+      setMounted(true);
     }
   }
 
-  if (!cachedTask) return null;
+  useEffect(() => {
+    if (isOpen || !mounted) return;
+    const timer = window.setTimeout(() => setMounted(false), 160);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, mounted]);
+
+  if (!mounted || !cachedTask) return null;
 
   return (
     <TaskModalContent

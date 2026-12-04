@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { memo, useCallback, useState } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { useShallow } from 'zustand/react/shallow';
 import { useKanbanStore } from '../../store/useKanbanStore';
-import type { Project } from '../../types/kanban';
 import { Home, Globe, Settings, Plus, Circle, ChevronLeft, GripVertical, Layers, ArrowRight } from 'lucide-react';
 import { AppLogo } from '../ui/AppLogo';
 import { useTranslation } from 'react-i18next';
@@ -26,15 +26,13 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 
 interface SortableSidebarProjectProps {
-  project: Project;
-  taskCount: number;
+  projectId: string;
   isActive: boolean;
-  onSelect: () => void;
+  onSelect: (projectId: string) => void;
 }
 
-const SortableSidebarProject: React.FC<SortableSidebarProjectProps> = ({
-  project,
-  taskCount,
+const SortableSidebarProject: React.FC<SortableSidebarProjectProps> = memo(({
+  projectId,
   isActive,
   onSelect,
 }) => {
@@ -45,15 +43,31 @@ const SortableSidebarProject: React.FC<SortableSidebarProjectProps> = ({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: project.id });
+  } = useSortable({ id: projectId });
 
   const { t } = useTranslation();
-  const isHovered = useDragStore((s) => s.hoveredProjectId === project.id);
+  const projectName = useKanbanStore(
+    (s) => s.projects.find((p) => p.id === projectId)?.name ?? ''
+  );
+  const projectColor = useKanbanStore(
+    (s) => s.projects.find((p) => p.id === projectId)?.color ?? 'blue-500'
+  );
+  const taskCount = useKanbanStore((s) => {
+    let count = 0;
+    for (const task of s.tasks) {
+      if (task.projectId === projectId && !task.archived) {
+        count++;
+      }
+    }
+    return count;
+  });
+
+  const isHovered = useDragStore((s) => s.hoveredProjectId === projectId);
   const isTaskDragging = useDragStore((s) => !!s.draggedTaskId);
   const sourceProjectId = useDragStore((s) => s.draggedTaskSourceProjectId);
-  const isDropTarget = isTaskDragging && sourceProjectId !== project.id;
+  const isDropTarget = isTaskDragging && sourceProjectId !== projectId;
 
-  const colorStyles = getColorStyles(project.color);
+  const colorStyles = getColorStyles(projectColor);
 
   const style: React.CSSProperties = {
     transform: CSS.Translate.toString(transform),
@@ -68,20 +82,20 @@ const SortableSidebarProject: React.FC<SortableSidebarProjectProps> = ({
       style={style}
       {...attributes}
       {...listeners}
-      data-project-drop-id={project.id}
+      data-project-drop-id={projectId}
       onPointerEnter={() => {
         if (isDropTarget) {
-          useDragStore.getState().setHoveredProject(project.id);
+          useDragStore.getState().setHoveredProject(projectId);
         }
       }}
       onPointerLeave={() => {
-        if (isDropTarget && useDragStore.getState().hoveredProjectId === project.id) {
+        if (isDropTarget && useDragStore.getState().hoveredProjectId === projectId) {
           useDragStore.getState().setHoveredProject(null);
         }
       }}
       onPointerUp={() => {
         if (isDropTarget) {
-          useDragStore.getState().setHoveredProject(project.id);
+          useDragStore.getState().setHoveredProject(projectId);
         }
       }}
       onClick={(e) => {
@@ -89,7 +103,7 @@ const SortableSidebarProject: React.FC<SortableSidebarProjectProps> = ({
           e.preventDefault();
           return;
         }
-        onSelect();
+        onSelect(projectId);
       }}
       className={`group flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] transition-colors duration-150 cursor-grab active:cursor-grabbing select-none ${
         isHovered
@@ -103,7 +117,7 @@ const SortableSidebarProject: React.FC<SortableSidebarProjectProps> = ({
     >
       <div className="flex items-center gap-2.5 min-w-0 flex-1">
         <Circle size={8} className={`fill-current ${colorStyles.text} shrink-0`} />
-        <span className="truncate flex-1">{project.name}</span>
+        <span className="truncate flex-1">{projectName}</span>
       </div>
       {isHovered ? (
         <span className="flex items-center gap-1 text-2xs font-semibold text-blue-600 dark:text-blue-300 bg-blue-500/15 px-1.5 py-0.5 rounded-md shrink-0 ml-1">
@@ -123,7 +137,7 @@ const SortableSidebarProject: React.FC<SortableSidebarProjectProps> = ({
       )}
     </div>
   );
-};
+});
 
 interface SidebarProps {
   isSidebarOpen: boolean;
@@ -133,40 +147,42 @@ interface SidebarProps {
   onOpenSettings: () => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({
+export const Sidebar: React.FC<SidebarProps> = memo(({
   isSidebarOpen,
   isSidebarCollapsed,
   onCloseSidebar,
   onCollapseSidebar,
   onOpenSettings,
 }) => {
-  const { projects, tasks, reorderProjects } = useKanbanStore();
+  const projectIds = useKanbanStore(useShallow((s) => s.projects.map((p) => p.id)));
+  const reorderProjects = useKanbanStore((s) => s.reorderProjects);
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
 
   const match = location.pathname.match(/^\/project\/([^/]+)/);
   const activeProjectId = match ? match[1] : null;
-  const activeProject = activeProjectId
-    ? projects.find((p) => p.id === activeProjectId)
-    : null;
+  const activeProjectColor = useKanbanStore((s) =>
+    activeProjectId ? s.projects.find((p) => p.id === activeProjectId)?.color : undefined
+  );
 
-  const projectAccentColor = resolveProjectColorVar(activeProject?.color);
-
-  const taskCountsByProject = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const task of tasks) {
-      if (!task.archived) {
-        counts.set(task.projectId, (counts.get(task.projectId) ?? 0) + 1);
-      }
-    }
-    return counts;
-  }, [tasks]);
+  const projectAccentColor = resolveProjectColorVar(activeProjectColor);
 
   const [activeSidebarId, setActiveSidebarId] = useState<string | null>(null);
-  const activeSidebarProject = activeSidebarId
-    ? projects.find((p) => p.id === activeSidebarId)
-    : null;
+  const activeSidebarName = useKanbanStore((s) =>
+    activeSidebarId ? s.projects.find((p) => p.id === activeSidebarId)?.name : undefined
+  );
+  const activeSidebarColor = useKanbanStore((s) =>
+    activeSidebarId ? s.projects.find((p) => p.id === activeSidebarId)?.color : undefined
+  );
+
+  const handleSelectProject = useCallback(
+    (projectId: string) => {
+      onCloseSidebar();
+      navigate(`/project/${projectId}`);
+    },
+    [onCloseSidebar, navigate]
+  );
 
   const sidebarSensors = useSensors(
     useSensor(PointerSensor, {
@@ -292,25 +308,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
               onDragEnd={handleSidebarDragEnd}
             >
               <SortableContext
-                items={projects.map((p) => p.id)}
+                items={projectIds}
                 strategy={verticalListSortingStrategy}
               >
                 <div className="space-y-0.5">
-                  {projects.length === 0 ? (
+                  {projectIds.length === 0 ? (
                     <p className="text-xs text-slate-500 dark:text-slate-400 px-2 py-1 italic">
                       {t('no_projects')}
                     </p>
                   ) : (
-                    projects.map((proj) => (
+                    projectIds.map((projId) => (
                       <SortableSidebarProject
-                        key={proj.id}
-                        project={proj}
-                        taskCount={taskCountsByProject.get(proj.id) ?? 0}
-                        isActive={activeProjectId === proj.id}
-                        onSelect={() => {
-                          onCloseSidebar();
-                          navigate(`/project/${proj.id}`);
-                        }}
+                        key={projId}
+                        projectId={projId}
+                        isActive={activeProjectId === projId}
+                        onSelect={handleSelectProject}
                       />
                     ))
                   )}
@@ -323,14 +335,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
                 }}
               >
-                {activeSidebarProject ? (
+                {activeSidebarId && activeSidebarName ? (
                   <div className="drag-overlay-pill flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-[13px] shadow-xl ring-1 ring-blue-500/35 select-none pointer-events-none w-56">
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <Circle
                         size={8}
-                        className={`fill-current ${getColorStyles(activeSidebarProject.color).text} shrink-0`}
+                        className={`fill-current ${getColorStyles(activeSidebarColor ?? 'blue-500').text} shrink-0`}
                       />
-                      <span className="truncate flex-1 font-medium">{activeSidebarProject.name}</span>
+                      <span className="truncate flex-1 font-medium">{activeSidebarName}</span>
                     </div>
                     <GripVertical size={13} className="text-slate-400 shrink-0" />
                   </div>
@@ -358,4 +370,4 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
     </aside>
   );
-};
+});

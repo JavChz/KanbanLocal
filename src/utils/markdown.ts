@@ -68,3 +68,106 @@ export function getDeadlineState(deadline?: string, isDone?: boolean): DeadlineS
   if (diffDays <= 2) return 'soon';
   return 'normal';
 }
+
+export interface LinePrefixResult {
+  value: string;
+  selectionStart: number;
+  selectionEnd: number;
+}
+
+const CHECKLIST_LINE_RE = /^(\s*)[-*]\s*\[[ xX]\](?:\s+(.*)|\s*)$/;
+const PLAIN_BULLET_RE = /^(\s*)[-*]\s+(.*)$/;
+const NUMBERED_LINE_RE = /^(\s*)\d+\.\s+(.*)$/;
+
+/**
+ * Applies or toggles a line prefix (checklist, numbered list, bullet, heading, quote)
+ * across all lines covered by the current textarea selection.
+ */
+export function applyLinePrefixToSelection(
+  value: string,
+  selectionStart: number,
+  selectionEnd: number,
+  prefix: string
+): LinePrefixResult {
+  const clampedStart = Math.max(0, Math.min(selectionStart, value.length));
+  const clampedEnd = Math.max(clampedStart, Math.min(selectionEnd, value.length));
+  const adjustedEnd =
+    clampedEnd > clampedStart && value[clampedEnd - 1] === '\n'
+      ? clampedEnd - 1
+      : clampedEnd;
+
+  const blockStart =
+    clampedStart === 0 ? 0 : value.lastIndexOf('\n', clampedStart - 1) + 1;
+  const nextNewline = value.indexOf('\n', adjustedEnd);
+  const blockEnd = nextNewline === -1 ? value.length : nextNewline;
+
+  const lines = value.slice(blockStart, blockEnd).split('\n');
+  const hasNonEmptyLine = lines.some((line) => line.trim().length > 0);
+  const targetIndices: number[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    if (lines.length === 1 || !hasNonEmptyLine || lines[i].trim().length > 0) {
+      targetIndices.push(i);
+    }
+  }
+
+  if (prefix === '- [ ] ') {
+    const allAreChecklists = targetIndices.every((i) => CHECKLIST_LINE_RE.test(lines[i]));
+    for (const i of targetIndices) {
+      if (allAreChecklists) {
+        lines[i] = lines[i].replace(CHECKLIST_LINE_RE, '$1$2');
+      } else if (!CHECKLIST_LINE_RE.test(lines[i])) {
+        if (PLAIN_BULLET_RE.test(lines[i])) {
+          lines[i] = lines[i].replace(PLAIN_BULLET_RE, '$1- [ ] $2');
+        } else {
+          lines[i] = lines[i].replace(/^(\s*)(.*)$/, '$1- [ ] $2');
+        }
+      }
+    }
+  } else if (prefix === '1. ') {
+    const allAreNumbered = targetIndices.every((i) => NUMBERED_LINE_RE.test(lines[i]));
+    let seq = 1;
+    for (const i of targetIndices) {
+      if (allAreNumbered) {
+        lines[i] = lines[i].replace(NUMBERED_LINE_RE, '$1$2');
+      } else if (NUMBERED_LINE_RE.test(lines[i])) {
+        lines[i] = lines[i].replace(
+          NUMBERED_LINE_RE,
+          (_, indent: string, body: string) => `${indent}${seq++}. ${body}`
+        );
+      } else {
+        lines[i] = lines[i].replace(
+          /^(\s*)(.*)$/,
+          (_, indent: string, body: string) => `${indent}${seq++}. ${body}`
+        );
+      }
+    }
+  } else {
+    const allHavePrefix = targetIndices.every((i) => lines[i].startsWith(prefix));
+    for (const i of targetIndices) {
+      if (allHavePrefix) {
+        lines[i] = lines[i].slice(prefix.length);
+      } else if (!lines[i].startsWith(prefix)) {
+        lines[i] = prefix + lines[i];
+      }
+    }
+  }
+
+  const updatedBlock = lines.join('\n');
+  const nextValue = value.slice(0, blockStart) + updatedBlock + value.slice(blockEnd);
+
+  if (lines.length === 1) {
+    const cursor = blockStart + updatedBlock.length;
+    return {
+      value: nextValue,
+      selectionStart: cursor,
+      selectionEnd: cursor,
+    };
+  }
+
+  return {
+    value: nextValue,
+    selectionStart: blockStart,
+    selectionEnd: blockStart + updatedBlock.length,
+  };
+}

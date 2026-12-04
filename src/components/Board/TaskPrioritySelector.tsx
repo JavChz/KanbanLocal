@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Flame, Star, Clock, Coffee } from 'lucide-react';
 import type { TaskPriority } from '../../types/kanban';
@@ -11,7 +11,7 @@ interface TaskPrioritySelectorProps {
   onChange: (priority: TaskPriority, isUrgent: boolean, isImportant: boolean) => void;
 }
 
-export const TaskPrioritySelector: React.FC<TaskPrioritySelectorProps> = ({
+export const TaskPrioritySelector: React.FC<TaskPrioritySelectorProps> = memo(({
   priority = 'none',
   onChange,
 }) => {
@@ -112,4 +112,4 @@ export const TaskPrioritySelector: React.FC<TaskPrioritySelectorProps> = ({
       )}
     </div>
   );
-};
+});

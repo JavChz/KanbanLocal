@@ -145,7 +145,7 @@ export const Modal: React.FC<ModalProps> = ({
       {/* Modal Container */}
       <div
         style={style}
-        className={`relative w-full ${sizeClasses[size] || 'max-w-md'} glass-panel bg-white dark:bg-slate-900/95 backdrop-blur-xl p-6 rounded-2xl shadow-2xl z-10 flex flex-col gap-4 max-h-[90vh] ${
+        className={`relative w-full ${sizeClasses[size] || 'max-w-md'} bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 p-6 rounded-2xl shadow-2xl z-10 flex flex-col gap-4 max-h-[90vh] ${
           isClosing ? 'animate-modal-exit pointer-events-none' : 'animate-modal-entrance'
         } ${overflowVisible ? 'overflow-visible' : 'overflow-y-auto'} ${className}`}
       >

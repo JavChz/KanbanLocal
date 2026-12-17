@@ -562,4 +562,70 @@ describe('storageSync and delta operations', () => {
       tags: ['fast'],
     });
   });
+
+  it('supports UPSERT_TAG, RENAME_TAG cascade/merge, DELETE_TAG, and legacy IMPORT_STATE', () => {
+    const storage = makeMemoryStorage();
+    seedStorage(storage, {
+      projects: [makeProject('p1')],
+      tasks: [
+        makeTask('t1', 'p1', { tags: ['api', 'urgent'] }),
+        makeTask('t2', 'p1', { tags: ['API', 'backend'] }),
+      ],
+      tags: [{ id: 'tag-1', name: 'api', color: 'blue' }],
+    });
+
+    const tabA = createStorageSyncEngine({ storage, tabId: 'tab-a', createChannel: () => null });
+    const tabB = createStorageSyncEngine({ storage, tabId: 'tab-b', createChannel: () => null });
+    tabA.loadInitialState();
+    tabB.loadInitialState();
+
+    // Upsert new colored tag in Tab A
+    const upsertRes = tabA.commit({
+      type: 'UPSERT_TAG',
+      tag: { id: 'tag-2', name: '#Frontend', color: 'emerald' },
+      timestamp: 2000,
+    });
+    expect(upsertRes.state.tags).toEqual([
+      { id: 'tag-1', name: 'api', color: 'blue' },
+      { id: 'tag-2', name: 'Frontend', color: 'emerald' },
+    ]);
+
+    // Rename 'api' -> 'backend' in Tab B (merges & deduplicates on t2, promotes target)
+    const renameRes = tabB.commit({
+      type: 'RENAME_TAG',
+      oldName: 'api',
+      newName: 'backend',
+      color: 'indigo',
+      updateColor: true,
+      timestamp: 3000,
+    });
+    expect(renameRes.syncedFromStorage).toBe(true);
+    expect(renameRes.state.tags).toEqual([
+      { id: 'tag-1', name: 'backend', color: 'indigo' },
+      { id: 'tag-2', name: 'Frontend', color: 'emerald' },
+    ]);
+    expect(renameRes.state.tasks.find((t) => t.id === 't1')?.tags).toEqual(['backend', 'urgent']);
+    expect(renameRes.state.tasks.find((t) => t.id === 't2')?.tags).toEqual(['backend']);
+
+    // Delete 'backend' cascades across tasks and managed tags
+    const deleteRes = tabA.commit({
+      type: 'DELETE_TAG',
+      name: 'backend',
+      timestamp: 4000,
+    });
+    expect(deleteRes.state.tags).toEqual([{ id: 'tag-2', name: 'Frontend', color: 'emerald' }]);
+    expect(deleteRes.state.tasks.find((t) => t.id === 't1')?.tags).toEqual(['urgent']);
+    expect(deleteRes.state.tasks.find((t) => t.id === 't2')?.tags).toEqual([]);
+
+    // Legacy backup JSON without `tags` validates cleanly with tags: []
+    const legacyImported = validateImportedState(
+      JSON.stringify({
+        projects: [makeProject('p1')],
+        tasks: [makeTask('t1', 'p1', { tags: ['legacy'] })],
+        language: 'en',
+        lastOpenedProject: 'p1',
+      })
+    );
+    expect(legacyImported?.tags).toEqual([]);
+  });
 });

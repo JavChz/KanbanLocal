@@ -45,6 +45,21 @@ export function getChecklistProgress(text?: string): { done: number; total: numb
 
 export type DeadlineState = 'overdue' | 'today' | 'soon' | 'normal';
 
+let cachedDayStartMs = 0;
+let cachedDayEndMs = 0;
+
+function getLocalTodayMs(): number {
+  const nowMs = Date.now();
+  if (nowMs >= cachedDayStartMs && nowMs < cachedDayEndMs) {
+    return cachedDayStartMs;
+  }
+  const now = new Date(nowMs);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  cachedDayStartMs = today.getTime();
+  cachedDayEndMs = cachedDayStartMs + 24 * 60 * 60 * 1000;
+  return cachedDayStartMs;
+}
+
 /**
  * Evaluates a YYYY-MM-DD deadline string against the local calendar date.
  */
@@ -59,9 +74,8 @@ export function getDeadlineState(deadline?: string, isDone?: boolean): DeadlineS
   const due = new Date(year, month, day);
   if (Number.isNaN(due.getTime())) return 'normal';
 
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const diffDays = Math.round((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  const todayMs = getLocalTodayMs();
+  const diffDays = Math.round((due.getTime() - todayMs) / (1000 * 60 * 60 * 24));
 
   if (diffDays < 0) return 'overdue';
   if (diffDays === 0) return 'today';

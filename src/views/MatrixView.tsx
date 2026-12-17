@@ -177,7 +177,7 @@ interface QuadrantContainerProps {
   projectsMap: Map<string, { name: string; color: string }>;
   isAddingHere: boolean;
   onStartAdd: (priority: TaskPriority) => void;
-  onSaveNewTask: (priority: TaskPriority, title: string) => void;
+  onSaveNewTask: (priority: TaskPriority, title: string, tags?: string[]) => void;
   onCancelAdd: () => void;
   onTaskClick: (task: Task) => void;
   onOpenInProject: (projectId: string, taskId: string) => void;
@@ -241,7 +241,7 @@ const QuadrantContainer: React.FC<QuadrantContainerProps> = ({
       <div className="flex-1 flex flex-col gap-2 p-3 overflow-y-auto max-h-[380px] min-h-[210px]">
         {isAddingHere && (
           <ColumnTaskComposer
-            onSave={(newTitle) => onSaveNewTask(id, newTitle)}
+            onSave={(newTitle, tags) => onSaveNewTask(id, newTitle, tags)}
             onCancel={onCancelAdd}
           />
         )}
@@ -583,7 +583,7 @@ export const MatrixView: React.FC = () => {
     setAddingQuadrant(quadrant);
   };
 
-  const handleSaveTaskInQuadrant = (quadrant: TaskPriority, title: string) => {
+  const handleSaveTaskInQuadrant = (quadrant: TaskPriority, title: string, tags?: string[]) => {
     const targetProjectId = projectFilter !== 'ALL' ? projectFilter : projects[0]?.id;
     if (!targetProjectId) {
       navigate('/?action=new-project');
@@ -596,6 +596,7 @@ export const MatrixView: React.FC = () => {
       projectId: targetProjectId,
       status: 'TODO' as TaskStatus,
       priority: quadrant,
+      tags: tags ?? [],
       isUrgent: flags.isUrgent,
       isImportant: flags.isImportant,
     });

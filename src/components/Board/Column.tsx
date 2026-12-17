@@ -12,8 +12,9 @@ interface ColumnProps {
   status: TaskStatus;
   title: string;
   tasks: Task[];
+  tagColorMap?: ReadonlyMap<string, string>;
   onTaskClick: (task: Task, e: React.MouseEvent) => void;
-  onAddTask: (title: string, status: TaskStatus, position?: 'top' | 'bottom') => void;
+  onAddTask: (title: string, status: TaskStatus, position?: 'top' | 'bottom', tags?: string[]) => void;
   onArchiveAllDone?: () => void;
   onPrioritize?: () => void;
 }
@@ -22,6 +23,7 @@ export const Column: React.FC<ColumnProps> = memo(({
   status,
   title,
   tasks,
+  tagColorMap,
   onTaskClick,
   onAddTask,
   onArchiveAllDone,
@@ -47,8 +49,8 @@ export const Column: React.FC<ColumnProps> = memo(({
     }
   }, [status]);
 
-  const handleSaveTask = (taskTitle: string) => {
-    onAddTask(taskTitle, status, addingPosition);
+  const handleSaveTask = (taskTitle: string, tags?: string[]) => {
+    onAddTask(taskTitle, status, addingPosition, tags);
   };
 
   const handleCancelTask = () => {
@@ -91,10 +93,11 @@ export const Column: React.FC<ColumnProps> = memo(({
         {/* Inline Task Form (Top) */}
         {isAdding && addingPosition === 'top' && (
           <ColumnTaskComposer
-            onSave={(titleText) => {
-              handleSaveTask(titleText);
+            onSave={(titleText, tags) => {
+              handleSaveTask(titleText, tags);
             }}
             onCancel={handleCancelTask}
+            dropdownPlacement="bottom"
           />
         )}
 
@@ -112,7 +115,12 @@ export const Column: React.FC<ColumnProps> = memo(({
           ) : (
             <div className="flex flex-col gap-2">
               {tasks.map((task) => (
-                <TaskCard key={task.id} task={task} onTaskClick={onTaskClick} />
+                <TaskCard
+                  key={task.id}
+                  task={task}
+                  tagColorMap={tagColorMap}
+                  onTaskClick={onTaskClick}
+                />
               ))}
             </div>
           )}
@@ -123,10 +131,11 @@ export const Column: React.FC<ColumnProps> = memo(({
       {isAdding && addingPosition === 'bottom' ? (
         <div className="mt-2 pt-0.5">
           <ColumnTaskComposer
-            onSave={(titleText) => {
-              handleSaveTask(titleText);
+            onSave={(titleText, tags) => {
+              handleSaveTask(titleText, tags);
             }}
             onCancel={handleCancelTask}
+            dropdownPlacement="top"
           />
         </div>
       ) : (

@@ -40,8 +40,8 @@ export const createSettingsSlice = (
 
   exportState: () => {
     syncFromStorage?.();
-    const { tasks, projects, language, lastOpenedProject } = get();
-    return JSON.stringify({ tasks, projects, language, lastOpenedProject }, null, 2);
+    const { tasks, projects, tags, language, lastOpenedProject } = get();
+    return JSON.stringify({ tasks, projects, tags, language, lastOpenedProject }, null, 2);
   },
 
   importState: (stateJson) => {

@@ -41,9 +41,16 @@ export interface Project {
   updatedAt?: number;      // Timestamp of last modification
 }
 
+export interface TagDefinition {
+  id: string;
+  name: string;
+  color?: string;
+}
+
 export interface PersistedKanbanData {
   tasks: Task[];
   projects: Project[];
+  tags: TagDefinition[];
   language: 'en' | 'fr' | 'ja' | 'es';
   lastOpenedProject: string | null;
 }
@@ -72,6 +79,11 @@ export interface KanbanState extends PersistedKanbanData {
   ) => void;
   deleteProject: (id: string, transferTasksToProjectId?: string) => void;
   reorderProjects: (activeId: string, overId: string) => void;
+
+  // Tag Actions
+  upsertTag: (name: string, color?: string) => void;
+  renameTag: (oldName: string, newName: string, color?: string, updateColor?: boolean) => void;
+  deleteTag: (name: string) => void;
   
   // Settings / Globals
   setLanguage: (lang: 'en' | 'fr' | 'ja' | 'es') => void;

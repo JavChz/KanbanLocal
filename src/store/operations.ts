@@ -2,6 +2,7 @@ import { arrayMove } from '@dnd-kit/sortable';
 import type {
   Project,
   ProjectBackground,
+  TagDefinition,
   Task,
   TaskPriority,
   TaskStatus,
@@ -11,12 +12,14 @@ import {
   getPriorityFromFlags,
   prioritizeTasksByEisenhower,
 } from '../utils/priority';
+import { isTagColor, normalizeTagName } from '../utils/tags';
 
 export type LanguageCode = 'en' | 'fr' | 'ja' | 'es';
 
 export interface PersistedKanbanData {
   tasks: Task[];
   projects: Project[];
+  tags: TagDefinition[];
   language: LanguageCode;
   lastOpenedProject: string | null;
 }
@@ -24,6 +27,7 @@ export interface PersistedKanbanData {
 export const DEFAULT_PERSISTED_DATA: PersistedKanbanData = {
   tasks: [],
   projects: [],
+  tags: [],
   language: 'en',
   lastOpenedProject: null,
 };
@@ -118,6 +122,24 @@ export type KanbanOperation =
   | {
       type: 'IMPORT_STATE';
       state: PersistedKanbanData;
+      timestamp: number;
+    }
+  | {
+      type: 'UPSERT_TAG';
+      tag: TagDefinition;
+      timestamp: number;
+    }
+  | {
+      type: 'RENAME_TAG';
+      oldName: string;
+      newName: string;
+      color?: string;
+      updateColor?: boolean;
+      timestamp: number;
+    }
+  | {
+      type: 'DELETE_TAG';
+      name: string;
       timestamp: number;
     };
 
@@ -590,8 +612,240 @@ export function applyOperation(
       return {
         tasks: op.state.tasks,
         projects: op.state.projects,
+        tags: op.state.tags ?? [],
         language: op.state.language,
         lastOpenedProject: op.state.lastOpenedProject,
+      };
+    }
+
+    case 'UPSERT_TAG': {
+      const cleanName = normalizeTagName(op.tag.name);
+      if (!cleanName) {
+        return state;
+      }
+      const currentTags = state.tags ?? [];
+      const cleanColor = isTagColor(op.tag.color) ? op.tag.color : undefined;
+      const lowerName = cleanName.toLowerCase();
+      const existingIndex = currentTags.findIndex(
+        (t) => t.id === op.tag.id || t.name.toLowerCase() === lowerName
+      );
+
+      if (existingIndex !== -1) {
+        const existing = currentTags[existingIndex];
+        const nextColor = cleanColor ?? existing.color;
+        if (existing.name === cleanName && existing.color === nextColor) {
+          return state;
+        }
+        const nextTags = [...currentTags];
+        nextTags[existingIndex] = {
+          ...existing,
+          name: cleanName,
+          color: nextColor,
+        };
+        return {
+          ...state,
+          tags: nextTags,
+        };
+      }
+
+      return {
+        ...state,
+        tags: [
+          ...currentTags,
+          {
+            id: op.tag.id || createEntityId(),
+            name: cleanName,
+            color: cleanColor,
+          },
+        ],
+      };
+    }
+
+    case 'RENAME_TAG': {
+      const oldClean = normalizeTagName(op.oldName);
+      const newClean = normalizeTagName(op.newName);
+      if (!oldClean || !newClean) {
+        return state;
+      }
+
+      const oldLower = oldClean.toLowerCase();
+      const newLower = newClean.toLowerCase();
+      const currentTags = state.tags ?? [];
+      const nextColorVal = isTagColor(op.color) ? op.color : undefined;
+
+      // Update managed tags
+      let tagsChanged = false;
+      const oldIdx = currentTags.findIndex((t) => t.name.toLowerCase() === oldLower);
+      const targetIdx = currentTags.findIndex((t) => t.name.toLowerCase() === newLower);
+
+      let nextTags = [...currentTags];
+      if (oldLower === newLower) {
+        // Case-only rename and/or color update
+        if (oldIdx !== -1) {
+          const existing = currentTags[oldIdx];
+          const resolvedColor = op.updateColor ? nextColorVal : existing.color;
+          if (existing.name !== newClean || existing.color !== resolvedColor) {
+            nextTags[oldIdx] = {
+              ...existing,
+              name: newClean,
+              color: resolvedColor,
+            };
+            tagsChanged = true;
+          }
+        } else {
+          // Promote unmanaged task-only tag into managedTags if renaming/coloring
+          const existsInTasks = state.tasks.some((task) =>
+            task.tags?.some((tag) => normalizeTagName(tag).toLowerCase() === oldLower)
+          );
+          if (existsInTasks || op.updateColor) {
+            nextTags.push({
+              id: createEntityId(),
+              name: newClean,
+              color: op.updateColor ? nextColorVal : undefined,
+            });
+            tagsChanged = true;
+          }
+        }
+      } else {
+        // Renaming to a different tag name (possibly merging with existing target)
+        const oldDef = oldIdx !== -1 ? currentTags[oldIdx] : undefined;
+        const targetDef = targetIdx !== -1 ? currentTags[targetIdx] : undefined;
+
+        if (targetDef) {
+          const resolvedColor = op.updateColor
+            ? nextColorVal
+            : targetDef.color ?? oldDef?.color;
+          nextTags = currentTags
+            .filter((_, idx) => idx !== oldIdx)
+            .map((t) =>
+              t.id === targetDef.id
+                ? { ...t, name: newClean, color: resolvedColor }
+                : t
+            );
+          tagsChanged = true;
+        } else if (oldDef) {
+          const resolvedColor = op.updateColor ? nextColorVal : oldDef.color;
+          nextTags[oldIdx] = {
+            ...oldDef,
+            name: newClean,
+            color: resolvedColor,
+          };
+          tagsChanged = true;
+        } else {
+          // Promoting unmanaged tag on rename
+          const existsInTasks = state.tasks.some((task) =>
+            task.tags?.some((tag) => normalizeTagName(tag).toLowerCase() === oldLower)
+          );
+          if (existsInTasks) {
+            nextTags.push({
+              id: createEntityId(),
+              name: newClean,
+              color: op.updateColor ? nextColorVal : undefined,
+            });
+            tagsChanged = true;
+          }
+        }
+      }
+
+      // Cascade rename across tasks
+      let tasksChanged = false;
+      const affectedProjectIds: string[] = [];
+      const nextTasks = state.tasks.map((task) => {
+        if (!task.tags || task.tags.length === 0) return task;
+        let taskModified = false;
+        const seenLower = new Set<string>();
+        const updatedTags: string[] = [];
+
+        for (const rawTag of task.tags) {
+          const clean = normalizeTagName(rawTag);
+          if (!clean) {
+            taskModified = true;
+            continue;
+          }
+          const lower = clean.toLowerCase();
+          const mapped = lower === oldLower ? newClean : clean;
+          const mappedLower = mapped.toLowerCase();
+
+          if (lower === oldLower && mapped !== rawTag) {
+            taskModified = true;
+          }
+
+          if (seenLower.has(mappedLower)) {
+            taskModified = true;
+            continue;
+          }
+          seenLower.add(mappedLower);
+          updatedTags.push(mapped);
+        }
+
+        if (!taskModified && areArraysShallowEqual(task.tags, updatedTags)) {
+          return task;
+        }
+
+        tasksChanged = true;
+        affectedProjectIds.push(task.projectId);
+        return {
+          ...task,
+          tags: updatedTags,
+          updatedAt: op.timestamp,
+        };
+      });
+
+      if (!tagsChanged && !tasksChanged) {
+        return state;
+      }
+
+      return {
+        ...state,
+        tags: tagsChanged ? nextTags : currentTags,
+        tasks: tasksChanged ? nextTasks : state.tasks,
+        projects: tasksChanged
+          ? bumpProjectsUpdatedAt(state.projects, affectedProjectIds, op.timestamp)
+          : state.projects,
+      };
+    }
+
+    case 'DELETE_TAG': {
+      const cleanName = normalizeTagName(op.name);
+      if (!cleanName) {
+        return state;
+      }
+      const targetLower = cleanName.toLowerCase();
+      const currentTags = state.tags ?? [];
+
+      const nextTags = currentTags.filter((t) => t.name.toLowerCase() !== targetLower);
+      const tagsChanged = nextTags.length !== currentTags.length;
+
+      let tasksChanged = false;
+      const affectedProjectIds: string[] = [];
+      const nextTasks = state.tasks.map((task) => {
+        if (!task.tags || task.tags.length === 0) return task;
+        const filtered = task.tags.filter(
+          (tag) => normalizeTagName(tag).toLowerCase() !== targetLower
+        );
+        if (filtered.length === task.tags.length) {
+          return task;
+        }
+        tasksChanged = true;
+        affectedProjectIds.push(task.projectId);
+        return {
+          ...task,
+          tags: filtered,
+          updatedAt: op.timestamp,
+        };
+      });
+
+      if (!tagsChanged && !tasksChanged) {
+        return state;
+      }
+
+      return {
+        ...state,
+        tags: tagsChanged ? nextTags : currentTags,
+        tasks: tasksChanged ? nextTasks : state.tasks,
+        projects: tasksChanged
+          ? bumpProjectsUpdatedAt(state.projects, affectedProjectIds, op.timestamp)
+          : state.projects,
       };
     }
   }
@@ -713,6 +967,29 @@ export function validateImportedState(stateJson: string): PersistedKanbanData | 
       }
     }
 
+    // Validate tags array (optional for backward compatibility with legacy backups)
+    if (record.tags !== undefined && !Array.isArray(record.tags)) return null;
+    const validatedTags: TagDefinition[] = [];
+    const seenTagNames = new Set<string>();
+    if (Array.isArray(record.tags)) {
+      for (const rawTag of record.tags) {
+        if (!rawTag || typeof rawTag !== 'object') return null;
+        const tagObj = rawTag as Record<string, unknown>;
+        if (typeof tagObj.name !== 'string') return null;
+        const cleanName = normalizeTagName(tagObj.name);
+        if (!cleanName) continue;
+        const lower = cleanName.toLowerCase();
+        if (seenTagNames.has(lower)) continue;
+        seenTagNames.add(lower);
+
+        validatedTags.push({
+          id: typeof tagObj.id === 'string' && tagObj.id ? tagObj.id : createEntityId(),
+          name: cleanName,
+          color: isTagColor(tagObj.color) ? tagObj.color : undefined,
+        });
+      }
+    }
+
     // Validate language
     let validatedLang: LanguageCode = 'en';
     if (
@@ -731,6 +1008,7 @@ export function validateImportedState(stateJson: string): PersistedKanbanData | 
     return {
       tasks: validatedTasks,
       projects: validatedProjects,
+      tags: validatedTags,
       language: validatedLang,
       lastOpenedProject: validatedLastOpened,
     };

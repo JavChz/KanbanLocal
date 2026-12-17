@@ -6,6 +6,8 @@ import {
   type LanguageCode,
   type PersistedKanbanData,
 } from './operations';
+import type { TagDefinition } from '../types/kanban';
+import { isTagColor, normalizeTagName } from '../utils/tags';
 
 export const STORAGE_KEY = 'kanban-local-storage';
 export const SYNC_CHANNEL_NAME = 'kanban-local-sync';
@@ -100,6 +102,7 @@ function createDefaultEnvelope(): PersistedEnvelope {
     state: {
       tasks: [],
       projects: [],
+      tags: [],
       language: DEFAULT_PERSISTED_DATA.language,
       lastOpenedProject: DEFAULT_PERSISTED_DATA.lastOpenedProject,
     },
@@ -136,10 +139,30 @@ export function parsePersistedEnvelope(raw: string | null): ParseEnvelopeResult 
     if (rawState.projects !== undefined && !Array.isArray(rawState.projects)) {
       return { valid: false, envelope: null };
     }
+    if (rawState.tags !== undefined && !Array.isArray(rawState.tags)) {
+      return { valid: false, envelope: null };
+    }
+
+    const parsedTags: TagDefinition[] = [];
+    if (Array.isArray(rawState.tags)) {
+      for (const item of rawState.tags) {
+        if (!item || typeof item !== 'object') continue;
+        const record = item as Record<string, unknown>;
+        if (typeof record.name !== 'string') continue;
+        const cleanName = normalizeTagName(record.name);
+        if (!cleanName) continue;
+        parsedTags.push({
+          id: typeof record.id === 'string' && record.id ? record.id : createEntityId(),
+          name: cleanName,
+          color: isTagColor(record.color) ? record.color : undefined,
+        });
+      }
+    }
 
     const state: PersistedKanbanData = {
       tasks: Array.isArray(rawState.tasks) ? rawState.tasks : [],
       projects: Array.isArray(rawState.projects) ? rawState.projects : [],
+      tags: parsedTags,
       language: isValidLanguage(rawState.language) ? rawState.language : 'en',
       lastOpenedProject:
         typeof rawState.lastOpenedProject === 'string'

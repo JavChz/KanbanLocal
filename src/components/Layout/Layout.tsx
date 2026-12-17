@@ -5,6 +5,8 @@ import { ChevronRight } from 'lucide-react';
 import { SettingsModal } from './SettingsModal';
 import { MobileHeader } from './MobileHeader';
 import { Sidebar } from './Sidebar';
+import { TagManagerModal } from '../Tags/TagManagerModal';
+import { useTagManagerStore } from '../../store/useTagManagerStore';
 import { useProjectBackground } from '../../hooks/useProjectBackground';
 import { ToastContainer } from '../ui/ToastContainer';
 
@@ -15,6 +17,8 @@ interface LayoutProps {
 export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const isTagManagerOpen = useTagManagerStore((s) => s.isOpen);
+  const closeTagManager = useTagManagerStore((s) => s.close);
   const location = useLocation();
 
   const match = location.pathname.match(/^\/project\/([^/]+)/);
@@ -103,6 +107,12 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
       <SettingsModal
         isOpen={isAboutOpen}
         onClose={handleCloseSettings}
+      />
+
+      {/* Global Tag Manager Modal */}
+      <TagManagerModal
+        isOpen={isTagManagerOpen}
+        onClose={closeTagManager}
       />
 
       {/* Main Content Pane */}

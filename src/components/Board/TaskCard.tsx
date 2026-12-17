@@ -5,9 +5,11 @@ import { AlignLeft, CheckSquare, Clock, Link2 } from 'lucide-react';
 import type { Task } from '../../types/kanban';
 import { PriorityBadge } from '../ui/PriorityBadge';
 import { getChecklistProgress, getDeadlineState } from '../../utils/markdown';
+import { getTagVisualStyle } from '../../utils/tags';
 
 interface TaskCardVisualProps {
   task: Task;
+  tagColorMap?: ReadonlyMap<string, string>;
   onClick?: (e: React.MouseEvent) => void;
   isDragging?: boolean;
   isOverlay?: boolean;
@@ -18,6 +20,7 @@ interface TaskCardVisualProps {
 
 export const TaskCardVisual: React.FC<TaskCardVisualProps> = memo(({
   task,
+  tagColorMap,
   onClick,
   isDragging = false,
   isOverlay = false,
@@ -28,6 +31,7 @@ export const TaskCardVisual: React.FC<TaskCardVisualProps> = memo(({
   const tags = task.tags ?? [];
   const visibleTags = tags.slice(0, 3);
   const extraTags = Math.max(0, tags.length - 3);
+  const hasCustomTagColors = Boolean(tagColorMap && tagColorMap.size > 0);
   const checklist = getChecklistProgress(task.description);
   const hasProseDescription = checklist.total === 0 && Boolean(task.description?.trim());
   const linkCount = task.links?.length ?? 0;
@@ -70,14 +74,19 @@ export const TaskCardVisual: React.FC<TaskCardVisualProps> = memo(({
 
       {visibleTags.length > 0 && (
         <div className="flex items-center gap-1 flex-wrap">
-          {visibleTags.map((tag) => (
-            <span
-              key={tag}
-              className="px-1.5 py-0.5 rounded-md text-3xs font-medium bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-white/5 truncate max-w-[110px]"
-            >
-              #{tag}
-            </span>
-          ))}
+          {visibleTags.map((tag) => {
+            const visual = getTagVisualStyle(
+              hasCustomTagColors ? tagColorMap!.get(tag.toLowerCase()) : undefined
+            );
+            return (
+              <span
+                key={tag}
+                className={`px-1.5 py-0.5 rounded-md text-3xs font-medium border truncate max-w-[110px] ${visual.badge}`}
+              >
+                #{tag}
+              </span>
+            );
+          })}
           {extraTags > 0 && (
             <span className="px-1.5 py-0.5 rounded-md text-3xs font-mono font-medium bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 tabular-nums">
               +{extraTags}
@@ -135,10 +144,11 @@ export const TaskCardVisual: React.FC<TaskCardVisualProps> = memo(({
 
 interface TaskCardProps {
   task: Task;
+  tagColorMap?: ReadonlyMap<string, string>;
   onTaskClick: (task: Task, e: React.MouseEvent) => void;
 }
 
-export const TaskCard: React.FC<TaskCardProps> = memo(({ task, onTaskClick }) => {
+export const TaskCard: React.FC<TaskCardProps> = memo(({ task, tagColorMap, onTaskClick }) => {
   const {
     attributes,
     listeners,
@@ -158,6 +168,7 @@ export const TaskCard: React.FC<TaskCardProps> = memo(({ task, onTaskClick }) =>
   return (
     <TaskCardVisual
       task={task}
+      tagColorMap={tagColorMap}
       dragRef={setNodeRef}
       style={style}
       dragProps={{ ...attributes, ...listeners }}

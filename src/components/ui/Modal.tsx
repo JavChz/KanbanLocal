@@ -99,6 +99,7 @@ export const Modal: React.FC<ModalProps> = ({
     lockBodyScroll();
 
     const handleEscape = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape' && modalStack[modalStack.length - 1] === token) {
         e.preventDefault();
         e.stopPropagation();

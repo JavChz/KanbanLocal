@@ -34,6 +34,7 @@ import { useTranslation } from 'react-i18next';
 import { useDragStore } from '../store/useDragStore';
 import { toast } from '../store/useToastStore';
 import { resolveProjectColorVar } from '../utils/colors';
+import { buildTagColorMap } from '../utils/tags';
 
 const COLUMN_IDS = new Set<UniqueIdentifier>(['TODO', 'IN_PROGRESS', 'DONE']);
 
@@ -45,6 +46,7 @@ export const BoardView: React.FC = () => {
 
   const tasks = useKanbanStore((s) => s.tasks);
   const projects = useKanbanStore((s) => s.projects);
+  const managedTags = useKanbanStore((s) => s.tags);
   const setLastOpenedProject = useKanbanStore((s) => s.setLastOpenedProject);
   const addTask = useKanbanStore((s) => s.addTask);
   const moveAndReorderTask = useKanbanStore((s) => s.moveAndReorderTask);
@@ -64,6 +66,11 @@ export const BoardView: React.FC = () => {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [activeCardWidth, setActiveCardWidth] = useState<number | undefined>(undefined);
 
+  const tagColorMap = useMemo(
+    () => buildTagColorMap(managedTags),
+    [managedTags]
+  );
+
   const tasksByStatus = useMemo(() => {
     const todo: Task[] = [];
     const inProgress: Task[] = [];
@@ -82,7 +89,7 @@ export const BoardView: React.FC = () => {
   }, [tasks, id]);
 
   const handleAddNewTask = useCallback(
-    (title: string, status: TaskStatus, position?: 'top' | 'bottom') => {
+    (title: string, status: TaskStatus, position?: 'top' | 'bottom', tags?: string[]) => {
       if (!id) return;
       addTask(
         {
@@ -90,7 +97,7 @@ export const BoardView: React.FC = () => {
           status,
           projectId: id,
           description: '',
-          tags: [],
+          tags: tags ?? [],
           links: [],
         },
         position
@@ -561,6 +568,7 @@ export const BoardView: React.FC = () => {
             status="TODO"
             title={t('todo')}
             tasks={tasksByStatus.TODO}
+            tagColorMap={tagColorMap}
             onTaskClick={handleTaskClick}
             onAddTask={handleAddNewTask}
             onPrioritize={handlePrioritizeTodo}
@@ -569,6 +577,7 @@ export const BoardView: React.FC = () => {
             status="IN_PROGRESS"
             title={t('in_progress')}
             tasks={tasksByStatus.IN_PROGRESS}
+            tagColorMap={tagColorMap}
             onTaskClick={handleTaskClick}
             onAddTask={handleAddNewTask}
             onPrioritize={handlePrioritizeInProgress}
@@ -577,6 +586,7 @@ export const BoardView: React.FC = () => {
             status="DONE"
             title={t('done')}
             tasks={tasksByStatus.DONE}
+            tagColorMap={tagColorMap}
             onTaskClick={handleTaskClick}
             onAddTask={handleAddNewTask}
             onArchiveAllDone={handleArchiveAllDone}
@@ -601,7 +611,7 @@ export const BoardView: React.FC = () => {
                   ...(projectColorVar ? { '--project-color': projectColorVar } : {}),
                 } as React.CSSProperties}
               >
-                <TaskCardVisual task={activeOverlayTask} isOverlay />
+                <TaskCardVisual task={activeOverlayTask} tagColorMap={tagColorMap} isOverlay />
               </div>
             ) : null}
           </DragOverlay>,

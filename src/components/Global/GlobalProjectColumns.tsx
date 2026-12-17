@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Circle, ExternalLink } from 'lucide-react';
+import { Circle, Clock, ExternalLink } from 'lucide-react';
 import type { Task, Project } from '../../types/kanban';
 import { getColorStyles, resolveProjectColorVar } from '../../utils/colors';
-import { stripMarkdown } from '../../utils/markdown';
+import { getDeadlineState, stripMarkdown } from '../../utils/markdown';
+import { getTagVisualStyle } from '../../utils/tags';
 import { StatusBadge } from '../ui/StatusBadge';
 
 interface GlobalProjectColumnsProps {
@@ -12,21 +13,51 @@ interface GlobalProjectColumnsProps {
   onTaskClick: (task: Task) => void;
   onOpenProject: (projectId: string) => void;
   onOpenInProject: (projectId: string, taskId: string) => void;
+  tagColorMap?: ReadonlyMap<string, string>;
+  selectedTags?: string[];
+  onTagClick?: (tagName: string) => void;
 }
 
-export const GlobalProjectColumns: React.FC<GlobalProjectColumnsProps> = ({
+const EMPTY_TASKS: Task[] = [];
+const EMPTY_STRING_ARRAY: string[] = [];
+
+export const GlobalProjectColumns: React.FC<GlobalProjectColumnsProps> = memo(({
   projects,
   filteredTasks,
   onTaskClick,
   onOpenProject,
   onOpenInProject,
+  tagColorMap,
+  selectedTags = EMPTY_STRING_ARRAY,
+  onTagClick,
 }) => {
   const { t } = useTranslation();
+
+  const selectedTagSet = useMemo(
+    () => new Set(selectedTags.map((tag) => tag.toLowerCase())),
+    [selectedTags]
+  );
+
+  const tasksByProjectId = useMemo(() => {
+    const map = new Map<string, Task[]>();
+    for (const task of filteredTasks) {
+      let bucket = map.get(task.projectId);
+      if (!bucket) {
+        bucket = [];
+        map.set(task.projectId, bucket);
+      }
+      bucket.push(task);
+    }
+    return map;
+  }, [filteredTasks]);
+
+  const hasCustomTagColors = Boolean(tagColorMap && tagColorMap.size > 0);
+  const hasSelectedTags = selectedTagSet.size > 0;
 
   return (
     <div className="flex gap-5 items-start overflow-x-auto pb-4 max-w-full -mx-4 px-4 sm:mx-0 sm:px-0">
       {projects.map((project) => {
-        const projectTasks = filteredTasks.filter((t) => t.projectId === project.id);
+        const projectTasks = tasksByProjectId.get(project.id) ?? EMPTY_TASKS;
         const colorStyles = getColorStyles(project.color);
         const projectColorVar = resolveProjectColorVar(project.color);
 
@@ -69,6 +100,22 @@ export const GlobalProjectColumns: React.FC<GlobalProjectColumnsProps> = ({
               ) : (
                 projectTasks.map((task) => {
                   const cleanPreview = stripMarkdown(task.description);
+                  const tags = task.tags ?? [];
+                  const visibleTags = tags.slice(0, 3);
+                  const extraTags = Math.max(0, tags.length - 3);
+                  const deadlineState = getDeadlineState(
+                    task.deadline,
+                    task.status === 'DONE' || task.archived === true
+                  );
+                  const deadlineClasses =
+                    deadlineState === 'overdue'
+                      ? 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/25'
+                      : deadlineState === 'today'
+                      ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/25'
+                      : deadlineState === 'soon'
+                      ? 'bg-amber-500/8 text-amber-700 dark:text-amber-300'
+                      : 'bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400';
+
                   return (
                     <div
                       key={task.id}
@@ -104,11 +151,50 @@ export const GlobalProjectColumns: React.FC<GlobalProjectColumnsProps> = ({
                         </p>
                       )}
 
+                      {visibleTags.length > 0 && (
+                        <div className="flex items-center gap-1 flex-wrap">
+                          {visibleTags.map((tag) => {
+                            const lowerTag =
+                              hasCustomTagColors || hasSelectedTags ? tag.toLowerCase() : '';
+                            const visual = getTagVisualStyle(
+                              hasCustomTagColors ? tagColorMap!.get(lowerTag) : undefined
+                            );
+                            const isActiveTag =
+                              hasSelectedTags && selectedTagSet.has(lowerTag);
+                            return (
+                              <button
+                                key={tag}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onTagClick?.(tag);
+                                }}
+                                className={`px-1.5 py-0.5 rounded-md text-3xs font-medium border truncate max-w-[110px] cursor-pointer transition-opacity ${
+                                  visual.badge
+                                } ${
+                                  isActiveTag ? 'ring-1 ring-blue-500/60' : 'hover:opacity-85'
+                                }`}
+                              >
+                                #{tag}
+                              </button>
+                            );
+                          })}
+                          {extraTags > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-md text-3xs font-mono font-medium bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 tabular-nums">
+                              +{extraTags}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
                       <div className="flex justify-between items-center pt-1.5 border-t border-slate-200/60 dark:border-white/6">
                         <StatusBadge status={task.status} archived={task.archived} size="sm" />
                         {task.deadline && (
-                          <span className="text-3xs font-semibold font-mono tabular-nums text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/80 px-1.5 py-0.5 rounded">
-                            {task.deadline}
+                          <span
+                            className={`inline-flex items-center gap-1 text-3xs font-semibold font-mono tabular-nums px-1.5 py-0.5 rounded ${deadlineClasses}`}
+                          >
+                            <Clock size={9} className="shrink-0 opacity-80" />
+                            <span>{task.deadline}</span>
                           </span>
                         )}
                       </div>
@@ -122,4 +208,4 @@ export const GlobalProjectColumns: React.FC<GlobalProjectColumnsProps> = ({
       })}
     </div>
   );
-};
+});

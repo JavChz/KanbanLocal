@@ -1,15 +1,17 @@
-import type { Project, ProjectBackground, Task, TaskStatus } from '../types/kanban';
+import type { Project, ProjectBackground, TagDefinition, Task, TaskStatus } from '../types/kanban';
 import {
   createEntityId,
   type KanbanOperation,
   type PersistedKanbanData,
 } from './operations';
+import { normalizeTagName } from '../utils/tags';
 
 export type CommitOperation = (op: KanbanOperation) => PersistedKanbanData;
 
 export interface KanbanSlice {
   tasks: Task[];
   projects: Project[];
+  tags: TagDefinition[];
   addTask: (task: Omit<Task, 'id'>, position?: 'top' | 'bottom') => void;
   updateTask: (id: string, updatedFields: Partial<Omit<Task, 'id'>>) => void;
   deleteTask: (id: string) => void;
@@ -36,14 +38,18 @@ export interface KanbanSlice {
   ) => void;
   deleteProject: (id: string, transferTasksToProjectId?: string) => void;
   reorderProjects: (activeId: string, overId: string) => void;
+  upsertTag: (name: string, color?: string) => void;
+  renameTag: (oldName: string, newName: string, color?: string, updateColor?: boolean) => void;
+  deleteTag: (name: string) => void;
 }
 
 export const createKanbanSlice = (
   commit: CommitOperation,
-  initialState: Pick<PersistedKanbanData, 'tasks' | 'projects'>
+  initialState: Pick<PersistedKanbanData, 'tasks' | 'projects' | 'tags'>
 ): KanbanSlice => ({
   tasks: initialState.tasks,
   projects: initialState.projects,
+  tags: initialState.tags ?? [],
 
   addTask: (taskData, position = 'bottom') => {
     const now = Date.now();
@@ -184,6 +190,39 @@ export const createKanbanSlice = (
       type: 'REORDER_PROJECTS',
       activeId,
       overId,
+    });
+  },
+
+  upsertTag: (name, color) => {
+    const cleanName = normalizeTagName(name);
+    if (!cleanName) return;
+    commit({
+      type: 'UPSERT_TAG',
+      tag: {
+        id: createEntityId(),
+        name: cleanName,
+        color,
+      },
+      timestamp: Date.now(),
+    });
+  },
+
+  renameTag: (oldName, newName, color, updateColor) => {
+    commit({
+      type: 'RENAME_TAG',
+      oldName,
+      newName,
+      color,
+      updateColor,
+      timestamp: Date.now(),
+    });
+  },
+
+  deleteTag: (name) => {
+    commit({
+      type: 'DELETE_TAG',
+      name,
+      timestamp: Date.now(),
     });
   },
 });

@@ -11,7 +11,11 @@ interface ExportTabProps {
 }
 
 export const ExportTab: React.FC<ExportTabProps> = ({ onFeedback }) => {
-  const { tasks, projects, language, lastOpenedProject } = useKanbanStore();
+  const tasks = useKanbanStore((s) => s.tasks);
+  const projects = useKanbanStore((s) => s.projects);
+  const tags = useKanbanStore((s) => s.tags);
+  const language = useKanbanStore((s) => s.language);
+  const lastOpenedProject = useKanbanStore((s) => s.lastOpenedProject);
   const { t } = useTranslation();
   const [selectedExportBoardIds, setSelectedExportBoardIds] = useState<string[]>(() =>
     projects.map((p) => p.id)
@@ -21,9 +25,16 @@ export const ExportTab: React.FC<ExportTabProps> = ({ onFeedback }) => {
     try {
       const selectedProjects = projects.filter((p) => selectedExportBoardIds.includes(p.id));
       const selectedTasks = tasks.filter((t) => selectedExportBoardIds.includes(t.projectId));
+      const usedTagNames = new Set(
+        selectedTasks.flatMap((t) => (t.tags ?? []).map((tag) => tag.toLowerCase()))
+      );
+      const selectedTags = (tags ?? []).filter((tag) =>
+        usedTagNames.has(tag.name.toLowerCase())
+      );
       const stateToExport = {
         projects: selectedProjects,
         tasks: selectedTasks,
+        tags: selectedTags,
         language,
         lastOpenedProject: selectedProjects.some((p) => p.id === lastOpenedProject)
           ? lastOpenedProject

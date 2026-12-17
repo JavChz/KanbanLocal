@@ -2,7 +2,8 @@ import React, { memo, useCallback, useState } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useKanbanStore } from '../../store/useKanbanStore';
-import { Home, Globe, Settings, Plus, Circle, ChevronLeft, GripVertical, Layers, ArrowRight } from 'lucide-react';
+import { useTagManagerStore } from '../../store/useTagManagerStore';
+import { Home, Globe, Settings, Plus, Circle, ChevronLeft, GripVertical, Layers, ArrowRight, Tag } from 'lucide-react';
 import { AppLogo } from '../ui/AppLogo';
 import { useTranslation } from 'react-i18next';
 import { getColorStyles, resolveProjectColorVar } from '../../utils/colors';
@@ -353,7 +354,20 @@ export const Sidebar: React.FC<SidebarProps> = memo(({
         </nav>
 
         {/* Sidebar Footer */}
-        <div className="p-3 border-t border-slate-200/70 dark:border-white/8">
+        <div className="p-3 border-t border-slate-200/70 dark:border-white/8 space-y-1">
+          <button
+            type="button"
+            onClick={() => {
+              onCloseSidebar();
+              useTagManagerStore.getState().open();
+            }}
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.05] text-xs font-medium transition-colors duration-150 active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+            title={t('tag_manager', 'Tag Manager')}
+          >
+            <Tag size={15} className="text-slate-500 dark:text-slate-400 shrink-0" />
+            <span>{t('manage_tags', 'Manage Tags')}</span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenSettings}
